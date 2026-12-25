@@ -449,6 +449,7 @@ export const App: React.FC = () => {
           {section === 'servers' && (
             <MiniServersView
               servers={snapshot.servers}
+              clients={snapshot.clients}
               selectedServer={selectedServer}
               initialEditServer={editServerRequest}
               onClearInitialEdit={() => setEditServerRequest(null)}
@@ -464,6 +465,7 @@ export const App: React.FC = () => {
           {section === 'cameras' && (
             <CamerasView
               cameras={snapshot.cameras}
+              clients={snapshot.clients}
               selectedCamera={selectedCamera}
               initialEditCamera={editCameraRequest}
               openAddOnMount={openAddCameraRequest}

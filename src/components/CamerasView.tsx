@@ -18,12 +18,13 @@ import {
   WifiOff,
   X,
 } from 'lucide-react'
-import type { CameraProtocol, IpCamera } from '../types/dashboard'
+import type { CameraProtocol, DhcpClient, IpCamera } from '../types/dashboard'
 import { CameraCard, buildCameraWebUrl, buildRtspUrl } from './CameraCard'
 import { useSortableGrid } from '../hooks/useSortableGrid'
 
 interface CamerasViewProps {
   cameras: IpCamera[]
+  clients?: DhcpClient[]
   selectedCamera: IpCamera | null
   initialEditCamera?: IpCamera | null
   openAddOnMount?: boolean
@@ -84,6 +85,7 @@ const RTSP_PRESETS = [
 
 export const CamerasView: React.FC<CamerasViewProps> = ({
   cameras,
+  clients = [],
   selectedCamera,
   initialEditCamera,
   openAddOnMount,
@@ -578,9 +580,15 @@ export const CamerasView: React.FC<CamerasViewProps> = ({
                   </div>
                 </div>
                 <div className="glass-inset rounded-2xl p-3">
-                  <div className="text-[10.5px] text-slate-400">Protocol &amp; Port</div>
+                  <div className="text-[10.5px] text-slate-400">Protocol &amp; RTSP Port</div>
                   <div className="font-mono-tabular mt-0.5 font-semibold uppercase text-slate-800 dark:text-slate-100">
-                    {selectedCamera.protocol} · :{selectedCamera.rtspPort || 554}
+                    {selectedCamera.protocol} · :{selectedCamera.rtspPort || 554}{' '}
+                    {selectedCamera.rtspOpen === true && (
+                      <span className="text-emerald-600 dark:text-emerald-400">(OPEN)</span>
+                    )}
+                    {selectedCamera.status === 'online' && selectedCamera.rtspOpen === false && (
+                      <span className="text-amber-600 dark:text-amber-400">(CLOSED)</span>
+                    )}
                   </div>
                 </div>
                 <div className="glass-inset rounded-2xl p-3">
@@ -733,6 +741,39 @@ export const CamerasView: React.FC<CamerasViewProps> = ({
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {!form.id && clients.length > 0 && (
+              <div className="mt-4 rounded-2xl border border-sky-500/20 bg-sky-500/[0.06] p-3">
+                <label className="block text-xs">
+                  <span className="font-semibold text-sky-700 dark:text-sky-300">
+                    Pick from Detected LAN Clients (auto-fill IP)
+                  </span>
+                  <select
+                    defaultValue=""
+                    onChange={(e) => {
+                      const picked = clients.find((c) => c.ip === e.target.value)
+                      if (!picked) return
+                      setForm((prev) => ({
+                        ...prev,
+                        ip: picked.ip,
+                        name:
+                          prev.name.trim() ||
+                          (picked.hostname !== picked.ip ? picked.hostname : `Camera ${picked.ip.split('.').pop()}`),
+                      }))
+                    }}
+                    className="font-mono-tabular mt-1.5 w-full rounded-xl border border-sky-500/25 bg-white/90 px-3 py-2 text-xs text-slate-800 outline-none focus:border-sky-400 dark:bg-slate-900 dark:text-slate-100"
+                  >
+                    <option value="">-- Select a LAN device --</option>
+                    {clients.map((c) => (
+                      <option key={`${c.ip}-${c.mac}`} value={c.ip}>
+                        {c.hostname} ({c.ip}){c.band ? ` · WiFi ${c.band}` : c.port ? ` · LAN P${c.port}` : ''}
+                        {c.active ? ' · Online' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
 
             <div className="mt-5 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               <label className="block text-xs">

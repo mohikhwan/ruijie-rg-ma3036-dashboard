@@ -20,13 +20,14 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import type { ArmMiniServer, ServerProbeMode, ServerServiceLink } from '../types/dashboard'
+import type { ArmMiniServer, DhcpClient, ServerProbeMode, ServerServiceLink } from '../types/dashboard'
 import { formatMb, formatUptime } from '../utils/format'
 import { ServerCard } from './ServerCard'
 import { useSortableGrid } from '../hooks/useSortableGrid'
 
 interface MiniServersViewProps {
   servers: ArmMiniServer[]
+  clients?: DhcpClient[]
   selectedServer: ArmMiniServer | null
   initialEditServer?: ArmMiniServer | null
   onClearInitialEdit?: () => void
@@ -85,6 +86,7 @@ function parseServices(raw: string): ServerServiceLink[] {
 
 export const MiniServersView: React.FC<MiniServersViewProps> = ({
   servers,
+  clients = [],
   selectedServer,
   initialEditServer,
   onClearInitialEdit,
@@ -740,6 +742,39 @@ export const MiniServersView: React.FC<MiniServersViewProps> = ({
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {!form.id && clients.length > 0 && (
+              <div className="mb-4 rounded-2xl border border-sky-500/20 bg-sky-500/[0.06] p-3">
+                <label className="block text-xs">
+                  <span className="font-semibold text-sky-700 dark:text-sky-300">
+                    Pick from Detected LAN Clients (auto-fill IP)
+                  </span>
+                  <select
+                    defaultValue=""
+                    onChange={(e) => {
+                      const picked = clients.find((c) => c.ip === e.target.value)
+                      if (!picked) return
+                      const suffix = picked.ip.split('.').pop() || ''
+                      setForm((prev) => ({
+                        ...prev,
+                        ip: picked.ip,
+                        hostname: picked.hostname !== picked.ip ? picked.hostname : prev.hostname,
+                        name: prev.name.trim() || `STB-${suffix}`,
+                      }))
+                    }}
+                    className="font-mono-tabular mt-1.5 w-full rounded-xl border border-sky-500/25 bg-white/90 px-3 py-2 text-xs text-slate-800 outline-none focus:border-sky-400 dark:bg-slate-900 dark:text-slate-100"
+                  >
+                    <option value="">-- Select a LAN device --</option>
+                    {clients.map((c) => (
+                      <option key={`${c.ip}-${c.mac}`} value={c.ip}>
+                        {c.hostname} ({c.ip}){c.band ? ` · WiFi ${c.band}` : c.port ? ` · LAN P${c.port}` : ''}
+                        {c.active ? ' · Online' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="block text-xs">

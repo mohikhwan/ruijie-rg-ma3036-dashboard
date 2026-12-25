@@ -169,6 +169,7 @@ export interface IpCamera {
   resolution?: string
   protocol: CameraProtocol
   status: CameraStatus
+  rtspOpen?: boolean
   latencyMs: number
   lastSeen: string
   tags: string[]

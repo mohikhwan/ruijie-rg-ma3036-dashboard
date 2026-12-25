@@ -793,6 +793,31 @@ local function probe_servers_parallel(servers)
 	return results
 end
 
+local function check_tcp_port(ip, port)
+	if not (ok_nixio_core and nixio and nixio.socket) then return nil end
+	local ok, res = pcall(function()
+		local sock = nixio.socket("inet", "stream")
+		if not sock then return false end
+		sock:setblocking(false)
+		local connected = sock:connect(ip, tonumber(port) or 554)
+		if connected then
+			sock:close()
+			return true
+		end
+		local fds = { { fd = sock, events = nixio.poll_flags("out") } }
+		local ready = nixio.poll(fds, 300)
+		local is_open = false
+		if ready and ready > 0 then
+			local err = sock:getopt("socket", "error")
+			is_open = (err == 0)
+		end
+		sock:close()
+		return is_open
+	end)
+	if ok then return res end
+	return nil
+end
+
 local function probe_cameras_parallel(cameras)
 	if not cameras or #cameras == 0 then return {} end
 
@@ -822,13 +847,19 @@ local function probe_cameras_parallel(cameras)
 		if ip:match("^[0-9%.]+$") then
 			local p_out = read_file(fping) or ""
 			local ms = p_out:match("time=([0-9%.]+)")
+			local rtsp_port = tonumber(cam.rtspPort) or 554
 			if ms then
 				out.status = "online"
 				out.latencyMs = tonumber(string.format("%.1f", tonumber(ms)))
 				out.lastSeen = now_iso
+				local tcp_ok = check_tcp_port(ip, rtsp_port)
+				if tcp_ok ~= nil then
+					out.rtspOpen = tcp_ok
+				end
 			else
 				out.status = "offline"
 				out.latencyMs = 0
+				out.rtspOpen = false
 			end
 		end
 		os.remove(fping)

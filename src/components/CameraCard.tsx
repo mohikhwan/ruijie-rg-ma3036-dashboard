@@ -245,9 +245,18 @@ export const CameraCard: React.FC<CameraCardProps> = ({
       {/* Footer Tags & Quick Actions */}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-center gap-1 rounded-xl border border-slate-200/80 bg-white/75 px-2.5 py-1 font-mono-tabular text-[11px] font-medium text-slate-600 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-300">
-            <Video className="h-3 w-3 text-sky-500" />
+          <span
+            className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 font-mono-tabular text-[11px] font-medium ${
+              cam.rtspOpen === true
+                ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                : cam.status === 'online' && cam.rtspOpen === false
+                ? 'border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                : 'border-slate-200/80 bg-white/75 text-slate-600 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-300'
+            }`}
+          >
+            <Video className="h-3 w-3" />
             RTSP :{cam.rtspPort || 554}
+            {cam.rtspOpen === true ? ' OK' : cam.status === 'online' && cam.rtspOpen === false ? ' Closed' : ''}
           </span>
           {tags.slice(0, 3).map((tag) => (
             <span
