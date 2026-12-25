@@ -115,13 +115,15 @@ export const MiniServersView: React.FC<MiniServersViewProps> = ({
     if (statusFilter !== 'all' && s.status !== statusFilter) return false
     if (!searchQuery.trim()) return true
     const q = searchQuery.toLowerCase()
+    const services = Array.isArray(s.services) ? s.services : []
     return (
       s.name.toLowerCase().includes(q) ||
       s.hostname.toLowerCase().includes(q) ||
       s.ip.includes(q) ||
       s.model.toLowerCase().includes(q) ||
       s.role.toLowerCase().includes(q) ||
-      (Array.isArray(s.tags) ? s.tags : []).some((t) => t.toLowerCase().includes(q))
+      (Array.isArray(s.tags) ? s.tags : []).some((t) => t.toLowerCase().includes(q)) ||
+      services.some((svc) => svc.name.toLowerCase().includes(q) || String(svc.port).includes(q))
     )
   })
 

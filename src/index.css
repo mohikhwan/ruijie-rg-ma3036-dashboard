@@ -34,7 +34,7 @@
     background-color: var(--canvas-bg);
     color: #0f172a;
     min-height: 100%;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   .dark body,

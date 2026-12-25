@@ -1,12 +1,25 @@
-import React from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Activity,
+  ExternalLink,
+  Laptop,
+  LogOut,
   Menu,
   Moon,
+  Network,
   RefreshCw,
   Search,
+  Server,
   Sun,
+  TerminalSquare,
+  X,
 } from 'lucide-react'
-import type { NavSection } from '../types/dashboard'
+import type {
+  ArmMiniServer,
+  DashboardSnapshot,
+  NavSection,
+  QuickAppLink,
+} from '../types/dashboard'
 
 interface TopBarProps {
   section: NavSection
@@ -21,6 +34,12 @@ interface TopBarProps {
   lastUpdated: string
   routerModel?: string
   routerIp?: string
+  snapshot: DashboardSnapshot
+  quickApps: QuickAppLink[]
+  onSelectSection: (section: NavSection) => void
+  onInspectServer: (server: ArmMiniServer) => void
+  onLogout: () => void
+  username?: string
 }
 
 const SECTION_META: Record<NavSection, { title: string; subtitle: string }> = {
@@ -59,7 +78,17 @@ export const TopBar: React.FC<TopBarProps> = ({
   lastUpdated,
   routerModel,
   routerIp,
+  snapshot,
+  quickApps,
+  onSelectSection,
+  onInspectServer,
+  onLogout,
+  username,
 }) => {
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
+  const [dropdownOpen, setDropdownOpen] = useState(false)
+  const headerRef = useRef<HTMLElement>(null)
+
   const baseMeta = SECTION_META[section]
   const meta = {
     title: baseMeta.title,
@@ -71,77 +100,466 @@ export const TopBar: React.FC<TopBarProps> = ({
           : baseMeta.subtitle,
   }
 
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
+        setDropdownOpen(false)
+      }
+    }
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDropdownOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleOutside)
+    document.addEventListener('keydown', handleKey)
+    return () => {
+      document.removeEventListener('mousedown', handleOutside)
+      document.removeEventListener('keydown', handleKey)
+    }
+  }, [])
+
+  const trimmedQuery = searchQuery.trim().toLowerCase()
+
+  const searchResults = useMemo(() => {
+    if (!trimmedQuery) {
+      return { servers: [], clients: [], interfaces: [], processes: [], logs: [], apps: [], total: 0 }
+    }
+    const servers = snapshot.servers
+      .filter((s) => {
+        const services = Array.isArray(s.services) ? s.services : []
+        const tags = Array.isArray(s.tags) ? s.tags : []
+        return (
+          s.name.toLowerCase().includes(trimmedQuery) ||
+          s.hostname.toLowerCase().includes(trimmedQuery) ||
+          s.ip.toLowerCase().includes(trimmedQuery) ||
+          s.model.toLowerCase().includes(trimmedQuery) ||
+          s.role.toLowerCase().includes(trimmedQuery) ||
+          tags.some((t) => t.toLowerCase().includes(trimmedQuery)) ||
+          services.some(
+            (svc) =>
+              svc.name.toLowerCase().includes(trimmedQuery) ||
+              String(svc.port).includes(trimmedQuery)
+          )
+        )
+      })
+      .slice(0, 5)
+
+    const clients = snapshot.clients
+      .filter(
+        (c) =>
+          c.hostname.toLowerCase().includes(trimmedQuery) ||
+          c.ip.toLowerCase().includes(trimmedQuery) ||
+          c.mac.toLowerCase().includes(trimmedQuery)
+      )
+      .slice(0, 5)
+
+    const interfaces = snapshot.interfaces
+      .filter(
+        (i) =>
+          i.name.toLowerCase().includes(trimmedQuery) ||
+          i.device.toLowerCase().includes(trimmedQuery) ||
+          i.ipv4.toLowerCase().includes(trimmedQuery) ||
+          i.protocol.toLowerCase().includes(trimmedQuery)
+      )
+      .slice(0, 4)
+
+    const processes = snapshot.processes
+      .filter(
+        (p) =>
+          p.command.toLowerCase().includes(trimmedQuery) ||
+          String(p.pid).includes(trimmedQuery) ||
+          p.user.toLowerCase().includes(trimmedQuery)
+      )
+      .slice(0, 4)
+
+    const logs = snapshot.logs
+      .filter(
+        (l) =>
+          l.daemon.toLowerCase().includes(trimmedQuery) ||
+          l.message.toLowerCase().includes(trimmedQuery)
+      )
+      .slice(0, 4)
+
+    const apps = quickApps
+      .filter(
+        (a) =>
+          a.name.toLowerCase().includes(trimmedQuery) ||
+          a.subtitle.toLowerCase().includes(trimmedQuery)
+      )
+      .slice(0, 4)
+
+    const total =
+      servers.length +
+      clients.length +
+      interfaces.length +
+      processes.length +
+      logs.length +
+      apps.length
+
+    return { servers, clients, interfaces, processes, logs, apps, total }
+  }, [trimmedQuery, snapshot, quickApps])
+
+  const showResults = dropdownOpen && trimmedQuery.length > 0
+
   return (
-    <header className="glass-panel sticky top-3 z-20 mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 sm:px-5">
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={onOpenMobileMenu}
-          className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900/[0.04] text-slate-700 hover:bg-slate-900/[0.08] dark:bg-white/[0.06] dark:text-slate-200 lg:hidden"
-          aria-label="Open menu"
-        >
-          <Menu className="h-4 w-4" />
-        </button>
-        <div>
-          <h2 className="text-[15px] font-semibold tracking-tight text-slate-900 dark:text-white sm:text-base">
-            {meta.title}
-          </h2>
-          <p className="hidden text-xs text-slate-500 dark:text-slate-400 sm:block">
-            {meta.subtitle}
-          </p>
+    <header
+      ref={headerRef}
+      className="glass-panel-strong sticky top-2 z-30 mb-5 rounded-2xl px-3 py-2.5 sm:top-3 sm:px-5 sm:py-3"
+    >
+      <div className="flex flex-nowrap items-center justify-between gap-2 sm:gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
+          <button
+            type="button"
+            onClick={onOpenMobileMenu}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900/[0.04] text-slate-700 hover:bg-slate-900/[0.08] dark:bg-white/[0.06] dark:text-slate-200 lg:hidden"
+            aria-label="Open menu"
+          >
+            <Menu className="h-4 w-4" />
+          </button>
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-[14px] font-semibold tracking-tight text-slate-900 dark:text-white sm:text-base">
+              {meta.title}
+            </h2>
+            <p className="hidden truncate text-xs text-slate-500 dark:text-slate-400 sm:block">
+              {meta.subtitle}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+          {/* Desktop Global Search */}
+          <div className="relative hidden md:block">
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onFocus={() => setDropdownOpen(true)}
+              onChange={(e) => {
+                onSearchChange(e.target.value)
+                setDropdownOpen(true)
+              }}
+              placeholder="Search servers, IPs, logs..."
+              className="w-48 rounded-xl border border-slate-200/80 bg-white/70 py-1.5 pr-7 pl-8 text-xs text-slate-800 placeholder-slate-400 outline-none transition-all focus:w-64 focus:border-sky-400 focus:ring-2 focus:ring-sky-500/15 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-100 dark:placeholder-slate-500"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => {
+                  onSearchChange('')
+                  setDropdownOpen(false)
+                }}
+                aria-label="Clear search"
+                className="absolute top-1/2 right-2 -translate-y-1/2 rounded-md p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Mobile Search Toggle */}
+          <button
+            type="button"
+            onClick={() => {
+              setMobileSearchOpen((open) => !open)
+              setDropdownOpen(true)
+            }}
+            title="Search servers, clients, logs"
+            className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-colors md:hidden ${
+              mobileSearchOpen || searchQuery
+                ? 'border-sky-400/60 bg-sky-500/12 text-sky-600 dark:text-sky-400'
+                : 'border-slate-200/80 bg-white/70 text-slate-600 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-300'
+            }`}
+            aria-label="Toggle search"
+          >
+            <Search className="h-3.5 w-3.5" />
+          </button>
+
+          {/* Status Badge */}
+          <div
+            title={source === 'live' ? `Connected · Synced ${lastUpdated}` : `Last synced ${lastUpdated}`}
+            className="hidden items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/70 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-300 sm:flex"
+          >
+            <span
+              className={`h-2 w-2 rounded-full ${
+                source === 'live'
+                  ? 'bg-emerald-500 animate-pulse-dot'
+                  : 'bg-sky-500 animate-pulse-dot'
+              }`}
+            />
+            <span className="font-mono-tabular text-[11px]">{lastUpdated}</span>
+          </div>
+
+          {/* Manual Refresh */}
+          <button
+            type="button"
+            onClick={onRefresh}
+            title={`Last synced: ${lastUpdated}`}
+            className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200/80 bg-white/70 text-slate-600 transition-colors hover:bg-white hover:text-sky-600 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-300 dark:hover:bg-white/10"
+            aria-label="Refresh telemetry"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin text-sky-500' : ''}`} />
+          </button>
+
+          {/* Theme Switcher */}
+          <button
+            type="button"
+            onClick={onToggleDark}
+            title={darkMode ? 'Switch to Crisp Light Glass' : 'Switch to Dark Glass'}
+            className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200/80 bg-white/70 text-slate-600 transition-colors hover:bg-white hover:text-amber-500 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/10"
+            aria-label="Toggle color theme"
+          >
+            {darkMode ? <Sun className="h-3.5 w-3.5 text-amber-400" /> : <Moon className="h-3.5 w-3.5" />}
+          </button>
+
+          {/* Logout */}
+          <button
+            type="button"
+            onClick={onLogout}
+            title={username ? `Sign out (${username})` : 'Sign out'}
+            className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200/80 bg-white/70 text-slate-600 transition-colors hover:border-rose-400/50 hover:bg-rose-500/10 hover:text-rose-600 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-300 dark:hover:text-rose-400"
+            aria-label="Sign out"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+          </button>
         </div>
       </div>
 
-      <div className="flex items-center gap-2 sm:gap-2.5">
-        {/* Global Search */}
-        <div className="relative hidden md:block">
+      {/* Expandable Mobile Search Bar */}
+      {mobileSearchOpen && (
+        <div className="relative mt-2.5 md:hidden">
           <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
+            autoFocus
             value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search servers, IPs, logs..."
-            className="w-48 rounded-xl border border-slate-200/80 bg-white/70 py-1.5 pr-3 pl-8 text-xs text-slate-800 placeholder-slate-400 outline-none transition-all focus:w-60 focus:border-sky-400 focus:ring-2 focus:ring-sky-500/15 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-100 dark:placeholder-slate-500"
+            onFocus={() => setDropdownOpen(true)}
+            onChange={(e) => {
+              onSearchChange(e.target.value)
+              setDropdownOpen(true)
+            }}
+            placeholder="Search servers, IPs, ports, clients, logs..."
+            className="w-full rounded-xl border border-slate-200/80 bg-white/80 py-2 pr-8 pl-8 text-xs text-slate-800 placeholder-slate-400 outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-500/15 dark:border-white/10 dark:bg-white/[0.08] dark:text-slate-100"
           />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => {
+                onSearchChange('')
+                setDropdownOpen(false)
+              }}
+              aria-label="Clear search"
+              className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
+      )}
 
-        {/* Status Badge */}
-        <div
-          title={source === 'live' ? `Connected · Synced ${lastUpdated}` : `Last synced ${lastUpdated}`}
-          className="hidden items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/70 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-300 sm:flex"
-        >
-          <span
-            className={`h-2 w-2 rounded-full ${
-              source === 'live'
-                ? 'bg-emerald-500 animate-pulse-dot'
-                : 'bg-sky-500 animate-pulse-dot'
-            }`}
-          />
-          <span className="font-mono-tabular text-[11px]">{lastUpdated}</span>
+      {/* Global Search Quick-Jump Results Panel */}
+      {showResults && (
+        <div className="glass-panel-strong absolute right-0 left-0 top-full z-40 mt-2 max-h-[65vh] overflow-y-auto rounded-2xl p-3 shadow-2xl">
+          <div className="mb-2 flex items-center justify-between px-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+            <span>
+              {searchResults.total > 0
+                ? `${searchResults.total} matching item${searchResults.total === 1 ? '' : 's'} across dashboard`
+                : `No matches for "${searchQuery.trim()}"`}
+            </span>
+            <button
+              type="button"
+              onClick={() => setDropdownOpen(false)}
+              className="text-[11px] font-medium text-sky-600 hover:underline dark:text-sky-400"
+            >
+              Close
+            </button>
+          </div>
+
+          {searchResults.servers.length > 0 && (
+            <div className="mb-2.5">
+              <div className="mb-1 px-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Mini Servers
+              </div>
+              <div className="space-y-1">
+                {searchResults.servers.map((srv) => (
+                  <button
+                    key={srv.id}
+                    type="button"
+                    onClick={() => {
+                      onInspectServer(srv)
+                      setDropdownOpen(false)
+                    }}
+                    className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors hover:bg-sky-500/10"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Server className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+                      <span className="truncate font-semibold text-slate-800 dark:text-slate-100">
+                        {srv.name}
+                      </span>
+                      <span className="font-mono-tabular shrink-0 text-[11px] text-sky-600 dark:text-sky-400">
+                        {srv.ip}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-[10.5px] text-slate-400">
+                      {srv.tempC}°C · {srv.status}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {searchResults.clients.length > 0 && (
+            <div className="mb-2.5">
+              <div className="mb-1 px-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                LAN Clients
+              </div>
+              <div className="space-y-1">
+                {searchResults.clients.map((c) => (
+                  <button
+                    key={`${c.ip}-${c.mac}`}
+                    type="button"
+                    onClick={() => {
+                      onSelectSection('network')
+                      setDropdownOpen(false)
+                    }}
+                    className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors hover:bg-sky-500/10"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Laptop className="h-3.5 w-3.5 shrink-0 text-sky-500" />
+                      <span className="truncate font-medium text-slate-800 dark:text-slate-100">
+                        {c.hostname}
+                      </span>
+                      <span className="font-mono-tabular shrink-0 text-[11px] text-slate-500">
+                        {c.ip}
+                      </span>
+                    </span>
+                    <span className="font-mono-tabular hidden shrink-0 text-[10.5px] text-slate-400 sm:inline">
+                      {c.mac}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {searchResults.interfaces.length > 0 && (
+            <div className="mb-2.5">
+              <div className="mb-1 px-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Network Interfaces
+              </div>
+              <div className="space-y-1">
+                {searchResults.interfaces.map((i) => (
+                  <button
+                    key={i.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectSection('network')
+                      setDropdownOpen(false)
+                    }}
+                    className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors hover:bg-sky-500/10"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Network className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                      <span className="truncate font-medium text-slate-800 dark:text-slate-100">
+                        {i.name} ({i.device})
+                      </span>
+                    </span>
+                    <span className="font-mono-tabular shrink-0 text-[11px] text-slate-400">
+                      {i.ipv4}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {searchResults.processes.length > 0 && (
+            <div className="mb-2.5">
+              <div className="mb-1 px-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Processes
+              </div>
+              <div className="space-y-1">
+                {searchResults.processes.map((p) => (
+                  <button
+                    key={p.pid}
+                    type="button"
+                    onClick={() => {
+                      onSelectSection('system')
+                      setDropdownOpen(false)
+                    }}
+                    className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors hover:bg-sky-500/10"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Activity className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+                      <span className="truncate font-mono-tabular text-[11px] text-slate-700 dark:text-slate-200">
+                        {p.command}
+                      </span>
+                    </span>
+                    <span className="font-mono-tabular shrink-0 text-[10.5px] text-slate-400">
+                      PID {p.pid}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {searchResults.logs.length > 0 && (
+            <div className="mb-2.5">
+              <div className="mb-1 px-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                System Logs
+              </div>
+              <div className="space-y-1">
+                {searchResults.logs.map((l) => (
+                  <button
+                    key={l.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectSection('system')
+                      setDropdownOpen(false)
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors hover:bg-sky-500/10"
+                  >
+                    <TerminalSquare className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                    <span className="shrink-0 font-mono-tabular text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                      {l.daemon}
+                    </span>
+                    <span className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                      {l.message}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {searchResults.apps.length > 0 && (
+            <div>
+              <div className="mb-1 px-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Shortcuts
+              </div>
+              <div className="space-y-1">
+                {searchResults.apps.map((app) => (
+                  <a
+                    key={app.id}
+                    href={app.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={() => setDropdownOpen(false)}
+                    className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-xs transition-colors hover:bg-sky-500/10"
+                  >
+                    <span className="truncate font-medium text-slate-800 dark:text-slate-100">
+                      {app.name} <span className="text-slate-400">· {app.subtitle}</span>
+                    </span>
+                    <ExternalLink className="h-3 w-3 shrink-0 text-slate-400" />
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
-
-        {/* Manual Refresh */}
-        <button
-          type="button"
-          onClick={onRefresh}
-          title={`Last synced: ${lastUpdated}`}
-          className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200/80 bg-white/70 text-slate-600 transition-colors hover:bg-white hover:text-sky-600 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-300 dark:hover:bg-white/10"
-          aria-label="Refresh telemetry"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin text-sky-500' : ''}`} />
-        </button>
-
-        {/* Theme Switcher */}
-        <button
-          type="button"
-          onClick={onToggleDark}
-          title={darkMode ? 'Switch to Crisp Light Glass' : 'Switch to Dark Glass'}
-          className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200/80 bg-white/70 text-slate-600 transition-colors hover:bg-white hover:text-amber-500 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/10"
-          aria-label="Toggle color theme"
-        >
-          {darkMode ? <Sun className="h-3.5 w-3.5 text-amber-400" /> : <Moon className="h-3.5 w-3.5" />}
-        </button>
-      </div>
+      )}
     </header>
   )
 }

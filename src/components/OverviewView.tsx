@@ -108,12 +108,16 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const filteredServers = servers.filter((srv) => {
     if (!searchQuery.trim()) return true
     const q = searchQuery.toLowerCase()
+    const services = Array.isArray(srv.services) ? srv.services : []
+    const tags = Array.isArray(srv.tags) ? srv.tags : []
     return (
       srv.name.toLowerCase().includes(q) ||
       srv.hostname.toLowerCase().includes(q) ||
       srv.ip.includes(q) ||
       srv.model.toLowerCase().includes(q) ||
-      srv.role.toLowerCase().includes(q)
+      srv.role.toLowerCase().includes(q) ||
+      tags.some((t) => t.toLowerCase().includes(q)) ||
+      services.some((svc) => svc.name.toLowerCase().includes(q) || String(svc.port).includes(q))
     )
   })
 

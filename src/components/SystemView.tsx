@@ -24,6 +24,16 @@ export const SystemView: React.FC<SystemViewProps> = ({
   const [logFilter, setLogFilter] = useState<'all' | SystemLogEntry['level']>('all')
   const baseRouter = routerUrl.replace(/\/+$/, '')
 
+  const filteredProcesses = snapshot.processes.filter((proc) => {
+    if (!searchQuery.trim()) return true
+    const q = searchQuery.toLowerCase()
+    return (
+      proc.command.toLowerCase().includes(q) ||
+      String(proc.pid).includes(q) ||
+      proc.user.toLowerCase().includes(q)
+    )
+  })
+
   const filteredLogs = snapshot.logs.filter((log) => {
     if (logFilter !== 'all' && log.level !== logFilter) return false
     if (!searchQuery.trim()) return true
@@ -126,7 +136,7 @@ export const SystemView: React.FC<SystemViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200/50 dark:divide-white/[0.06]">
-                {snapshot.processes.map((proc) => (
+                {filteredProcesses.map((proc) => (
                   <tr key={proc.pid}>
                     <td className="font-mono-tabular py-2.5 pr-3 text-slate-400">{proc.pid}</td>
                     <td className="max-w-[260px] truncate py-2.5 pr-3 font-mono-tabular text-[11.5px] text-slate-800 dark:text-slate-200">

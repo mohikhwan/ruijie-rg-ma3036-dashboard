@@ -35,6 +35,17 @@ export const NetworkView: React.FC<NetworkViewProps> = ({
 }) => {
   const { interfaces, clients } = snapshot
 
+  const filteredInterfaces = interfaces.filter((iface) => {
+    if (!searchQuery.trim()) return true
+    const q = searchQuery.toLowerCase()
+    return (
+      iface.name.toLowerCase().includes(q) ||
+      iface.device.toLowerCase().includes(q) ||
+      iface.ipv4.toLowerCase().includes(q) ||
+      iface.protocol.toLowerCase().includes(q)
+    )
+  })
+
   const filteredClients = clients.filter((c) => {
     if (!searchQuery.trim()) return true
     const q = searchQuery.toLowerCase()
@@ -78,7 +89,7 @@ export const NetworkView: React.FC<NetworkViewProps> = ({
 
       {/* Interfaces Bento Grid */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {interfaces.map((iface) => (
+        {filteredInterfaces.map((iface) => (
           <div key={iface.id} className="glass-panel glass-panel-hover rounded-3xl p-5">
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-3">
