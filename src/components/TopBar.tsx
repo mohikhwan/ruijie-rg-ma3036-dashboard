@@ -56,6 +56,10 @@ const SECTION_META: Record<NavSection, { title: string; subtitle: string }> = {
     title: 'Router & Homelab Overview',
     subtitle: 'Ruijie RG-MA3036 (IPQ5018) · Mini Server Fleet',
   },
+  topology: {
+    title: 'Physical Network Topology',
+    subtitle: 'Interactive WAN, switch ports, WiFi bands, servers & clients diagram',
+  },
   servers: {
     title: 'Mini Servers',
     subtitle: 'LAN mini server fleet health, metrics & hosted services',

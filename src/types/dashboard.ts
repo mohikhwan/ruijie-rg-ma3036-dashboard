@@ -1,4 +1,4 @@
-export type NavSection = 'overview' | 'servers' | 'cameras' | 'network' | 'system' | 'settings'
+export type NavSection = 'overview' | 'topology' | 'servers' | 'cameras' | 'network' | 'system' | 'settings'
 export type ThemeMode = 'light' | 'dark' | 'auto'
 
 export interface IspInfo {

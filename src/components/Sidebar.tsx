@@ -4,6 +4,7 @@ import {
   Camera,
   Cpu,
   ExternalLink,
+  GitFork,
   HardDrive,
   LayoutDashboard,
   LogOut,
@@ -46,6 +47,7 @@ const NAV_ITEMS: {
   badgeKey?: 'servers' | 'cameras'
 }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'topology', label: 'Topology', icon: GitFork },
   { id: 'servers', label: 'Mini Servers', icon: Server, badgeKey: 'servers' },
   { id: 'cameras', label: 'IP Cameras', icon: Camera, badgeKey: 'cameras' },
   { id: 'network', label: 'Network & Clients', icon: Network },
