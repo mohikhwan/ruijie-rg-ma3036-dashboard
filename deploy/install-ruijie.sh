@@ -16,7 +16,7 @@ ssh ${SSH_OPTS} "${TARGET}" 'mkdir -p /www/dashboard/agent /www/cgi-bin /etc/das
 
 echo "3/4 Uploading SPA bundle, native Lua API, classic LuCI view & mini-server agent..."
 scp ${SCP_OPTS} -r dist/* "${TARGET}:/www/dashboard/"
-scp ${SCP_OPTS} openwrt/agent/armlogin-agent.py openwrt/agent/install-agent.sh "${TARGET}:/www/dashboard/agent/"
+scp ${SCP_OPTS} openwrt/agent/armlogin-agent.py openwrt/agent/armlogin-agent-openwrt.uc openwrt/agent/install-agent.sh "${TARGET}:/www/dashboard/agent/"
 scp ${SCP_OPTS} openwrt/www/cgi-bin/dashboard-api "${TARGET}:/www/cgi-bin/dashboard-api"
 scp ${SCP_OPTS} openwrt/usr/lib/lua/luci/controller/admin/dashboard.lua "${TARGET}:/usr/lib/lua/luci/controller/admin/dashboard.lua"
 scp ${SCP_OPTS} openwrt/usr/lib/lua/luci/view/dashboard/overview.htm "${TARGET}:/usr/lib/lua/luci/view/dashboard/overview.htm"
@@ -25,7 +25,7 @@ ssh ${SSH_OPTS} "${TARGET}" '[ -f /etc/dashboard/servers.json ]' || scp ${SCP_OP
 
 echo "4/4 Setting permissions & reloading LuCI + uhttpd..."
 ssh ${SSH_OPTS} "${TARGET}" '
-  chmod +x /www/cgi-bin/dashboard-api /www/dashboard/agent/install-agent.sh /www/dashboard/agent/armlogin-agent.py
+  chmod +x /www/cgi-bin/dashboard-api /www/dashboard/agent/install-agent.sh /www/dashboard/agent/armlogin-agent.py /www/dashboard/agent/armlogin-agent-openwrt.uc
   chown -R root:root /www/dashboard /www/cgi-bin/dashboard-api /etc/dashboard /usr/lib/lua/luci/controller/admin/dashboard.lua /usr/lib/lua/luci/view/dashboard
   rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache/
   /etc/init.d/uhttpd restart
