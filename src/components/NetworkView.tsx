@@ -146,7 +146,7 @@ export const NetworkView: React.FC<NetworkViewProps> = ({
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {snapshot.isp.provider} · Multi-target ICMP probe · Checked{' '}
+                  {snapshot.isp.provider} · 24/7 cron &amp; live multi-target probe · Checked{' '}
                   <span className="font-mono-tabular">{snapshot.ispHealth.checkedAt}</span>
                 </p>
               </div>

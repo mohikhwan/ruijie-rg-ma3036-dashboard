@@ -251,10 +251,13 @@ export interface AlertConfig {
   webhookUrl: string
   tempThresholdC: number
   routerTempThresholdC: number
+  packetLossThreshold: number
+  ispLatencyThresholdMs: number
   notifyOfflineServers: boolean
   notifyOfflineCameras: boolean
   notifyWanDown: boolean
   notifyNewDevice: boolean
+  notifyIspDegraded: boolean
 }
 
 export interface DashboardSettings {

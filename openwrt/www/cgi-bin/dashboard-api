@@ -463,7 +463,7 @@ local function update_wan_events(net_dump)
 	end
 
 	if changed then
-		while #events > 15 do table.remove(events) end
+		while #events > 20 do table.remove(events) end
 		write_file(WAN_STATE_FILE, cjson.encode({ up = wan_up, ip = wan_ip }))
 		os.execute("mkdir -p /etc/dashboard")
 		write_file(WAN_EVENTS_FILE, cjson.encode(events))
@@ -553,7 +553,7 @@ local function probe_isp_health(net_dump, force)
 		avgMs = avg_lat,
 		lossPercent = avg_loss,
 	}
-	while #history > 24 do table.remove(history, 1) end
+	while #history > 48 do table.remove(history, 1) end
 	write_file(ISP_HISTORY_FILE, fix_empty_arrays(cjson.encode(history)))
 
 	local health = {
@@ -1282,12 +1282,18 @@ if action == "get_alerts" then
 		webhookUrl = "",
 		tempThresholdC = 75,
 		routerTempThresholdC = 82,
+		packetLossThreshold = 20,
+		ispLatencyThresholdMs = 120,
 		notifyOfflineServers = true,
 		notifyOfflineCameras = true,
 		notifyWanDown = true,
 		notifyNewDevice = true,
+		notifyIspDegraded = true,
 	}
 	if cfg.notifyNewDevice == nil then cfg.notifyNewDevice = true end
+	if cfg.notifyIspDegraded == nil then cfg.notifyIspDegraded = true end
+	if cfg.packetLossThreshold == nil then cfg.packetLossThreshold = 20 end
+	if cfg.ispLatencyThresholdMs == nil then cfg.ispLatencyThresholdMs = 120 end
 	send_json(cfg)
 	os.exit(0)
 end

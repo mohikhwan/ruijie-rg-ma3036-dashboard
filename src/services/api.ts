@@ -430,10 +430,13 @@ export const DEFAULT_ALERT_CONFIG: AlertConfig = {
   webhookUrl: '',
   tempThresholdC: 75,
   routerTempThresholdC: 82,
+  packetLossThreshold: 20,
+  ispLatencyThresholdMs: 120,
   notifyOfflineServers: true,
   notifyOfflineCameras: true,
   notifyWanDown: true,
   notifyNewDevice: true,
+  notifyIspDegraded: true,
 }
 
 export async function fetchAlertConfig(settings: DashboardSettings): Promise<AlertConfig> {

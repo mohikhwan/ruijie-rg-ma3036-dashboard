@@ -260,6 +260,40 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             />
           </label>
 
+          <label className="block text-xs">
+            <span className="font-semibold text-slate-600 dark:text-slate-300">
+              ISP Packet Loss Alert (%)
+            </span>
+            <input
+              type="number"
+              min={5}
+              max={100}
+              value={alertCfg.packetLossThreshold}
+              onChange={(e) =>
+                setAlertCfg({ ...alertCfg, packetLossThreshold: Number(e.target.value) })
+              }
+              className="font-mono-tabular mt-1.5 w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs outline-none focus:border-sky-400 dark:border-white/10 dark:bg-white/[0.06]"
+            />
+          </label>
+
+          <label className="block text-xs">
+            <span className="font-semibold text-slate-600 dark:text-slate-300">
+              ISP High Latency Alert (ms)
+            </span>
+            <input
+              type="number"
+              min={30}
+              max={1000}
+              value={alertCfg.ispLatencyThresholdMs}
+              onChange={(e) =>
+                setAlertCfg({ ...alertCfg, ispLatencyThresholdMs: Number(e.target.value) })
+              }
+              className="font-mono-tabular mt-1.5 w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs outline-none focus:border-sky-400 dark:border-white/10 dark:bg-white/[0.06]"
+            />
+          </label>
+
+          <div className="hidden md:block" />
+
           {alertCfg.provider === 'telegram' ? (
             <>
               <label className="block text-xs">
@@ -364,6 +398,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="rounded accent-sky-600"
             />
             Notify New / Unknown Device (Intruder)
+          </label>
+          <label className="inline-flex cursor-pointer items-center gap-2">
+            <input
+              type="checkbox"
+              checked={alertCfg.notifyIspDegraded}
+              onChange={(e) => setAlertCfg({ ...alertCfg, notifyIspDegraded: e.target.checked })}
+              className="rounded accent-sky-600"
+            />
+            Notify ISP Packet Loss / High Latency
           </label>
         </div>
 

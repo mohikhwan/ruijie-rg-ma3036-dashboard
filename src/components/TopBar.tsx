@@ -163,6 +163,25 @@ export const TopBar: React.FC<TopBarProps> = ({
         })
       }
     }
+    if (snapshot.ispHealth) {
+      if (snapshot.ispHealth.overallStatus === 'down') {
+        list.push({
+          id: 'isp-down',
+          title: 'ISP uplink unreachable (100% loss)',
+          detail: snapshot.isp.provider,
+          severity: 'crit',
+          target: 'network',
+        })
+      } else if (snapshot.ispHealth.packetLossPercent >= 20) {
+        list.push({
+          id: 'isp-loss',
+          title: `ISP packet loss ${snapshot.ispHealth.packetLossPercent}%`,
+          detail: `Avg ${snapshot.ispHealth.avgLatencyMs}ms · Jitter ${snapshot.ispHealth.avgJitterMs}ms`,
+          severity: 'warn',
+          target: 'network',
+        })
+      }
+    }
     for (const cl of snapshot.clients ?? []) {
       if (cl.active && cl.trusted === false) {
         list.push({

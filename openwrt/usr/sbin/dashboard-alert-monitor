@@ -10,6 +10,10 @@ local ALERTS_FILE = "/etc/dashboard/alerts.json"
 local SERVERS_FILE = "/etc/dashboard/servers.json"
 local CAMERAS_FILE = "/etc/dashboard/cameras.json"
 local KNOWN_DEVICES_FILE = "/etc/dashboard/known-devices.json"
+local WAN_EVENTS_FILE = "/etc/dashboard/wan-events.json"
+local WAN_STATE_FILE = "/tmp/dashboard-wan-state.json"
+local ISP_HEALTH_CACHE = "/tmp/dashboard-isp-health.json"
+local ISP_HISTORY_FILE = "/tmp/dashboard-isp-history.json"
 local STATE_FILE = "/tmp/dashboard-alert-state.json"
 
 local function trim(s)
@@ -147,15 +151,174 @@ if router_temp >= router_temp_max then
 	flag_issue("router_temp", string.format("Router RG-MA3036 overheat: %dC (>= %dC)", router_temp, router_temp_max))
 end
 
--- 2. Check WAN up
-if cfg.notifyWanDown ~= false and ok_ubus and ubus then
+-- 2. Check WAN up, log 24/7 WAN events, and run multi-target ISP health probe
+local wan_up = true
+local wan_ip = ""
+local wan_gw = nil
+if ok_ubus and ubus then
 	local conn = ubus.connect()
 	if conn then
 		local wan = conn:call("network.interface.wan", "status", {})
 		conn:close()
-		if wan and wan.up == false then
-			flag_issue("wan_down", "Router WAN (pppoe-wan) interface is DOWN")
+		if type(wan) == "table" then
+			wan_up = (wan.up == true)
+			local ips = wan["ipv4-address"]
+			if type(ips) == "table" and #ips > 0 and ips[1].address then
+				wan_ip = tostring(ips[1].address)
+			end
+			for _, rt in ipairs(wan.route or {}) do
+				if rt.target == "0.0.0.0" and tonumber(rt.mask) == 0 and rt.nexthop then
+					wan_gw = tostring(rt.nexthop)
+					break
+				end
+			end
 		end
+	end
+end
+
+-- Persist WAN up/down/IP-change events 24/7
+local prev_wan = read_json(WAN_STATE_FILE)
+local wan_events = read_json(WAN_EVENTS_FILE)
+if type(wan_events) ~= "table" then wan_events = {} end
+local now_str = run_cmd('date "+%Y-%m-%d %H:%M:%S"')
+local wan_changed = false
+
+if not prev_wan then
+	write_file(WAN_STATE_FILE, cjson.encode({ up = wan_up, ip = wan_ip }))
+	if #wan_events == 0 then
+		wan_events[1] = {
+			time = now_str,
+			event = wan_up and "up" or "down",
+			detail = wan_up and ("WAN active" .. (wan_ip ~= "" and (" (" .. wan_ip .. ")") or "")) or "WAN interface down",
+		}
+		os.execute("mkdir -p /etc/dashboard")
+		write_file(WAN_EVENTS_FILE, cjson.encode(wan_events))
+	end
+elseif prev_wan.up ~= wan_up then
+	wan_changed = true
+	table.insert(wan_events, 1, {
+		time = now_str,
+		event = wan_up and "up" or "down",
+		detail = wan_up and ("WAN reconnected" .. (wan_ip ~= "" and (" (" .. wan_ip .. ")") or "")) or "WAN link disconnected",
+	})
+elseif wan_up and wan_ip ~= "" and prev_wan.ip and prev_wan.ip ~= "" and prev_wan.ip ~= wan_ip then
+	wan_changed = true
+	table.insert(wan_events, 1, {
+		time = now_str,
+		event = "ip_changed",
+		detail = "WAN IP changed: " .. tostring(prev_wan.ip) .. " -> " .. wan_ip,
+	})
+end
+
+if wan_changed then
+	while #wan_events > 20 do table.remove(wan_events) end
+	write_file(WAN_STATE_FILE, cjson.encode({ up = wan_up, ip = wan_ip }))
+	os.execute("mkdir -p /etc/dashboard")
+	write_file(WAN_EVENTS_FILE, cjson.encode(wan_events))
+end
+
+if not wan_up and cfg.notifyWanDown ~= false then
+	flag_issue("wan_down", "Router WAN (pppoe-wan) interface is DOWN")
+end
+
+-- 2b. Multi-target ISP Health Probe (Cloudflare, Google, ISP Gateway) & Packet Loss Alert
+local isp_targets = {
+	{ id = "cloudflare", label = "Cloudflare DNS", host = "1.1.1.1" },
+	{ id = "google", label = "Google DNS", host = "8.8.8.8" },
+}
+if wan_gw and wan_gw:match("^[0-9%.]+$") then
+	isp_targets[3] = { id = "gateway", label = "ISP Gateway", host = wan_gw }
+else
+	isp_targets[3] = { id = "quad9", label = "Quad9 DNS", host = "9.9.9.9" }
+end
+
+local isp_tag = tostring(os.time()) .. "_" .. tostring(math.random(1000, 9999))
+local isp_prefix = "/tmp/cron_isp_" .. isp_tag .. "_"
+local isp_cmds = {}
+for i, t in ipairs(isp_targets) do
+	isp_cmds[#isp_cmds + 1] = string.format("(ping -c 3 -W 1 %s > %s%d.out 2>/dev/null) &", t.host, isp_prefix, i)
+end
+os.execute(table.concat(isp_cmds, " ") .. " wait")
+
+local isp_results = {}
+local sum_avg, sum_jitter, sum_loss, alive_count = 0, 0, 0, 0
+for i, t in ipairs(isp_targets) do
+	local raw = read_file(isp_prefix .. i .. ".out") or ""
+	os.remove(isp_prefix .. i .. ".out")
+	local loss = tonumber(raw:match("(%d+)%%%s+packet loss")) or 100
+	local min_s, avg_s, max_s = raw:match("round%-trip min/avg/max = ([0-9%.]+)/([0-9%.]+)/([0-9%.]+)")
+	local min_ms = tonumber(min_s) or 0
+	local avg_ms = tonumber(avg_s) or 0
+	local max_ms = tonumber(max_s) or 0
+	local jitter_ms = max_ms >= min_ms and (max_ms - min_ms) or 0
+
+	local status = "down"
+	if loss < 100 and avg_ms > 0 then
+		status = (loss == 0 and avg_ms < 85) and "healthy" or "degraded"
+		sum_avg = sum_avg + avg_ms
+		sum_jitter = sum_jitter + jitter_ms
+		alive_count = alive_count + 1
+	end
+	sum_loss = sum_loss + loss
+
+	isp_results[#isp_results + 1] = {
+		id = t.id,
+		label = t.label,
+		host = t.host,
+		avgMs = tonumber(string.format("%.1f", avg_ms)),
+		minMs = tonumber(string.format("%.1f", min_ms)),
+		maxMs = tonumber(string.format("%.1f", max_ms)),
+		jitterMs = tonumber(string.format("%.1f", jitter_ms)),
+		lossPercent = loss,
+		status = status,
+	}
+end
+
+local avg_lat = alive_count > 0 and tonumber(string.format("%.1f", sum_avg / alive_count)) or 0
+local avg_jit = alive_count > 0 and tonumber(string.format("%.1f", sum_jitter / alive_count)) or 0
+local avg_loss = math.floor((sum_loss / #isp_results) + 0.5)
+
+local overall_isp = "down"
+if wan_up and alive_count > 0 then
+	overall_isp = (avg_loss == 0 and avg_lat < 85) and "healthy" or "degraded"
+end
+
+local isp_history = read_json(ISP_HISTORY_FILE)
+if type(isp_history) ~= "table" then isp_history = {} end
+isp_history[#isp_history + 1] = {
+	time = run_cmd('date "+%H:%M:%S"'),
+	avgMs = avg_lat,
+	lossPercent = avg_loss,
+}
+while #isp_history > 48 do table.remove(isp_history, 1) end
+write_file(ISP_HISTORY_FILE, cjson.encode(isp_history))
+
+local isp_health_obj = {
+	overallStatus = overall_isp,
+	avgLatencyMs = avg_lat,
+	avgJitterMs = avg_jit,
+	packetLossPercent = avg_loss,
+	checkedAt = run_cmd('date "+%H:%M:%S"'),
+	targets = isp_results,
+	history = isp_history,
+	wanEvents = wan_events,
+}
+write_file(ISP_HEALTH_CACHE, cjson.encode(isp_health_obj))
+
+if wan_up and cfg.notifyIspDegraded ~= false then
+	local loss_thresh = tonumber(cfg.packetLossThreshold) or 20
+	local lat_thresh = tonumber(cfg.ispLatencyThresholdMs) or 120
+	if avg_loss >= loss_thresh then
+		flag_issue(
+			"isp_packet_loss",
+			string.format("ISP high packet loss: %d%% (>= %d%%) · Avg %.1fms · Jitter %.1fms", avg_loss, loss_thresh, avg_lat, avg_jit)
+		)
+	end
+	if alive_count > 0 and avg_lat >= lat_thresh then
+		flag_issue(
+			"isp_high_latency",
+			string.format("ISP high latency: %.1fms (>= %dms) · Loss %d%% · Jitter %.1fms", avg_lat, lat_thresh, avg_loss, avg_jit)
+		)
 	end
 end
 
