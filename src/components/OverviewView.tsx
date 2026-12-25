@@ -619,7 +619,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {serverSort.orderedItems.map((srv) => (
+          {serverSort.orderedItems.map((srv, idx) => (
             <ServerCard
               key={srv.id}
               server={srv}
@@ -632,6 +632,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               onDragOver={(_, id) => serverSort.handleDragOver(id)}
               onDrop={() => serverSort.handleDrop()}
               onDragEnd={serverSort.handleDragEnd}
+              canMoveUp={idx > 0}
+              canMoveDown={idx < serverSort.orderedItems.length - 1}
+              onMoveUp={filteredServers.length > 1 ? () => serverSort.moveItem(srv.id, -1) : undefined}
+              onMoveDown={filteredServers.length > 1 ? () => serverSort.moveItem(srv.id, 1) : undefined}
             />
           ))}
         </div>
@@ -704,7 +708,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {cameraSort.orderedItems.map((cam) => (
+            {cameraSort.orderedItems.map((cam, idx) => (
               <CameraCard
                 key={cam.id}
                 camera={cam}
@@ -717,6 +721,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 onDragOver={(_, id) => cameraSort.handleDragOver(id)}
                 onDrop={() => cameraSort.handleDrop()}
                 onDragEnd={cameraSort.handleDragEnd}
+                canMoveUp={idx > 0}
+                canMoveDown={idx < cameraSort.orderedItems.length - 1}
+                onMoveUp={filteredCameras.length > 1 ? () => cameraSort.moveItem(cam.id, -1) : undefined}
+                onMoveDown={filteredCameras.length > 1 ? () => cameraSort.moveItem(cam.id, 1) : undefined}
               />
             ))}
           </div>

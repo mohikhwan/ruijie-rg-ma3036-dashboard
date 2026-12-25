@@ -96,6 +96,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const headerRef = useRef<HTMLElement>(null)
+  const desktopSearchRef = useRef<HTMLInputElement>(null)
 
   const baseMeta = SECTION_META[section]
   const meta = {
@@ -117,6 +118,17 @@ export const TopBar: React.FC<TopBarProps> = ({
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setDropdownOpen(false)
+        return
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setDropdownOpen(true)
+        if (window.innerWidth < 768) {
+          setMobileSearchOpen(true)
+        } else {
+          desktopSearchRef.current?.focus()
+          desktopSearchRef.current?.select()
+        }
       }
     }
     document.addEventListener('mousedown', handleOutside)
@@ -264,6 +276,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <div className="relative hidden md:block">
             <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
             <input
+              ref={desktopSearchRef}
               type="text"
               value={searchQuery}
               onFocus={() => setDropdownOpen(true)}
@@ -272,9 +285,9 @@ export const TopBar: React.FC<TopBarProps> = ({
                 setDropdownOpen(true)
               }}
               placeholder="Search servers, IPs, logs..."
-              className="w-48 rounded-xl border border-slate-200/80 bg-white/70 py-1.5 pr-7 pl-8 text-xs text-slate-800 placeholder-slate-400 outline-none transition-all focus:w-64 focus:border-sky-400 focus:ring-2 focus:ring-sky-500/15 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-100 dark:placeholder-slate-500"
+              className="w-52 rounded-xl border border-slate-200/80 bg-white/70 py-1.5 pr-12 pl-8 text-xs text-slate-800 placeholder-slate-400 outline-none transition-all focus:w-64 focus:border-sky-400 focus:ring-2 focus:ring-sky-500/15 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-100 dark:placeholder-slate-500"
             />
-            {searchQuery && (
+            {searchQuery ? (
               <button
                 type="button"
                 onClick={() => {
@@ -286,6 +299,10 @@ export const TopBar: React.FC<TopBarProps> = ({
               >
                 <X className="h-3.5 w-3.5" />
               </button>
+            ) : (
+              <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded-md border border-slate-200/90 bg-slate-100/80 px-1.5 py-0.5 font-mono-tabular text-[10px] font-medium text-slate-400 dark:border-white/10 dark:bg-white/[0.06]">
+                ⌘K
+              </kbd>
             )}
           </div>
 

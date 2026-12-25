@@ -370,7 +370,7 @@ export const CamerasView: React.FC<CamerasViewProps> = ({
         </section>
       ) : viewMode === 'grid' ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {cameraSort.orderedItems.map((cam) => (
+          {cameraSort.orderedItems.map((cam, idx) => (
             <CameraCard
               key={cam.id}
               camera={cam}
@@ -383,6 +383,10 @@ export const CamerasView: React.FC<CamerasViewProps> = ({
               onDragOver={(_, id) => cameraSort.handleDragOver(id)}
               onDrop={() => cameraSort.handleDrop()}
               onDragEnd={cameraSort.handleDragEnd}
+              canMoveUp={idx > 0}
+              canMoveDown={idx < cameraSort.orderedItems.length - 1}
+              onMoveUp={filtered.length > 1 ? () => cameraSort.moveItem(cam.id, -1) : undefined}
+              onMoveDown={filtered.length > 1 ? () => cameraSort.moveItem(cam.id, 1) : undefined}
             />
           ))}
         </div>

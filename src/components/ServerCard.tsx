@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Check, Edit3, ExternalLink, GripVertical, Terminal } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, Edit3, ExternalLink, GripVertical, Terminal } from 'lucide-react'
 import type { ArmMiniServer } from '../types/dashboard'
 import { formatShortUptime, tempStatus } from '../utils/format'
 import { RingGauge } from './Charts'
@@ -15,6 +15,10 @@ interface ServerCardProps {
   onDragOver?: (e: React.DragEvent, id: string) => void
   onDrop?: (id: string) => void
   onDragEnd?: () => void
+  canMoveUp?: boolean
+  canMoveDown?: boolean
+  onMoveUp?: () => void
+  onMoveDown?: () => void
 }
 
 export const ServerCard: React.FC<ServerCardProps> = ({
@@ -28,6 +32,10 @@ export const ServerCard: React.FC<ServerCardProps> = ({
   onDragOver,
   onDrop,
   onDragEnd,
+  canMoveUp = false,
+  canMoveDown = false,
+  onMoveUp,
+  onMoveDown,
 }) => {
   const [copied, setCopied] = useState(false)
 
@@ -111,7 +119,31 @@ export const ServerCard: React.FC<ServerCardProps> = ({
           </p>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
+        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1" onClick={(e) => e.stopPropagation()}>
+          {(onMoveUp || onMoveDown) && (
+            <div className="mr-0.5 flex items-center lg:hidden">
+              <button
+                type="button"
+                disabled={!canMoveUp}
+                onClick={onMoveUp}
+                title="Move up"
+                aria-label="Move card up"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-900/[0.05] hover:text-sky-600 disabled:opacity-25 dark:hover:bg-white/10"
+              >
+                <ChevronUp className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                disabled={!canMoveDown}
+                onClick={onMoveDown}
+                title="Move down"
+                aria-label="Move card down"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-900/[0.05] hover:text-sky-600 disabled:opacity-25 dark:hover:bg-white/10"
+              >
+                <ChevronDown className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
           <button
             type="button"
             onClick={handleCopySsh}

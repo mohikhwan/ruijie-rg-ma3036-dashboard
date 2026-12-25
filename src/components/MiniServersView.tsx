@@ -371,7 +371,7 @@ export const MiniServersView: React.FC<MiniServersViewProps> = ({
       {/* GRID VIEW */}
       {viewMode === 'grid' ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {serverSort.orderedItems.map((srv) => (
+          {serverSort.orderedItems.map((srv, idx) => (
             <ServerCard
               key={srv.id}
               server={srv}
@@ -384,6 +384,10 @@ export const MiniServersView: React.FC<MiniServersViewProps> = ({
               onDragOver={(_, id) => serverSort.handleDragOver(id)}
               onDrop={() => serverSort.handleDrop()}
               onDragEnd={serverSort.handleDragEnd}
+              canMoveUp={idx > 0}
+              canMoveDown={idx < serverSort.orderedItems.length - 1}
+              onMoveUp={filtered.length > 1 ? () => serverSort.moveItem(srv.id, -1) : undefined}
+              onMoveDown={filtered.length > 1 ? () => serverSort.moveItem(srv.id, 1) : undefined}
             />
           ))}
         </div>

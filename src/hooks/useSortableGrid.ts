@@ -95,7 +95,7 @@ export function useSortableGrid<T extends { id: string }>({
     return () => {
       cleanupTimers.forEach((t) => window.clearTimeout(t))
     }
-  }, [previewIds])
+  }, [previewIds, items])
 
   const handleDragStart = useCallback(
     (id: string) => {
@@ -154,6 +154,22 @@ export function useSortableGrid<T extends { id: string }>({
     setPreviewIds(null)
   }, [captureRects])
 
+  const moveItem = useCallback(
+    (id: string, delta: -1 | 1) => {
+      if (!enabled || items.length < 2) return
+      const ids = items.map((i) => i.id)
+      const idx = ids.indexOf(id)
+      const nextIdx = idx + delta
+      if (idx < 0 || nextIdx < 0 || nextIdx >= ids.length) return
+      captureRects()
+      const nextIds = [...ids]
+      const [moved] = nextIds.splice(idx, 1)
+      nextIds.splice(nextIdx, 0, moved)
+      onCommitOrder(nextIds)
+    },
+    [captureRects, enabled, items, onCommitOrder]
+  )
+
   return {
     orderedItems,
     draggedId,
@@ -162,5 +178,6 @@ export function useSortableGrid<T extends { id: string }>({
     handleDragOver,
     handleDrop,
     handleDragEnd,
+    moveItem,
   }
 }
