@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import type {
   ArmMiniServer,
   DashboardSettings,
@@ -31,11 +31,22 @@ import { LoginView } from './components/LoginView'
 import { Sidebar } from './components/Sidebar'
 import { TopBar } from './components/TopBar'
 import { OverviewView } from './components/OverviewView'
-import { MiniServersView } from './components/MiniServersView'
-import { CamerasView } from './components/CamerasView'
-import { NetworkView } from './components/NetworkView'
-import { SystemView } from './components/SystemView'
-import { SettingsView } from './components/SettingsView'
+
+const MiniServersView = lazy(() =>
+  import('./components/MiniServersView').then((m) => ({ default: m.MiniServersView }))
+)
+const CamerasView = lazy(() =>
+  import('./components/CamerasView').then((m) => ({ default: m.CamerasView }))
+)
+const NetworkView = lazy(() =>
+  import('./components/NetworkView').then((m) => ({ default: m.NetworkView }))
+)
+const SystemView = lazy(() =>
+  import('./components/SystemView').then((m) => ({ default: m.SystemView }))
+)
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
+)
 
 const THEME_STORAGE_KEY = 'ruijie_dashboard_theme_v1'
 const MAX_HISTORY = 24
@@ -494,64 +505,72 @@ export const App: React.FC = () => {
             />
           )}
 
-          {section === 'servers' && (
-            <MiniServersView
-              servers={snapshot.servers}
-              clients={snapshot.clients}
-              selectedServer={selectedServer}
-              initialEditServer={editServerRequest}
-              onClearInitialEdit={() => setEditServerRequest(null)}
-              onSelectServer={setSelectedServer}
-              onSaveServer={handleSaveServer}
-              onDeleteServer={handleDeleteServer}
-              onReorderServers={(orderedIds) => void handleReorderServers(orderedIds)}
-              onPingServer={(srv) => pingMiniServer(settings, srv)}
-              searchQuery={searchQuery}
-            />
-          )}
+          <Suspense
+            fallback={
+              <div className="glass-panel flex items-center justify-center rounded-3xl py-16 text-xs text-slate-500 dark:text-slate-400">
+                Loading view...
+              </div>
+            }
+          >
+            {section === 'servers' && (
+              <MiniServersView
+                servers={snapshot.servers}
+                clients={snapshot.clients}
+                selectedServer={selectedServer}
+                initialEditServer={editServerRequest}
+                onClearInitialEdit={() => setEditServerRequest(null)}
+                onSelectServer={setSelectedServer}
+                onSaveServer={handleSaveServer}
+                onDeleteServer={handleDeleteServer}
+                onReorderServers={(orderedIds) => void handleReorderServers(orderedIds)}
+                onPingServer={(srv) => pingMiniServer(settings, srv)}
+                searchQuery={searchQuery}
+              />
+            )}
 
-          {section === 'cameras' && (
-            <CamerasView
-              cameras={snapshot.cameras}
-              clients={snapshot.clients}
-              selectedCamera={selectedCamera}
-              initialEditCamera={editCameraRequest}
-              openAddOnMount={openAddCameraRequest}
-              onClearOpenAdd={() => setOpenAddCameraRequest(false)}
-              onClearInitialEdit={() => setEditCameraRequest(null)}
-              onSelectCamera={setSelectedCamera}
-              onSaveCamera={handleSaveCamera}
-              onDeleteCamera={handleDeleteCamera}
-              onReorderCameras={(orderedIds) => void handleReorderCameras(orderedIds)}
-              onPingCamera={(cam) => pingIpAddress(settings, cam.ip)}
-              searchQuery={searchQuery}
-            />
-          )}
+            {section === 'cameras' && (
+              <CamerasView
+                cameras={snapshot.cameras}
+                clients={snapshot.clients}
+                selectedCamera={selectedCamera}
+                initialEditCamera={editCameraRequest}
+                openAddOnMount={openAddCameraRequest}
+                onClearOpenAdd={() => setOpenAddCameraRequest(false)}
+                onClearInitialEdit={() => setEditCameraRequest(null)}
+                onSelectCamera={setSelectedCamera}
+                onSaveCamera={handleSaveCamera}
+                onDeleteCamera={handleDeleteCamera}
+                onReorderCameras={(orderedIds) => void handleReorderCameras(orderedIds)}
+                onPingCamera={(cam) => pingIpAddress(settings, cam.ip)}
+                searchQuery={searchQuery}
+              />
+            )}
 
-          {section === 'network' && (
-            <NetworkView snapshot={snapshot} history={history} searchQuery={searchQuery} />
-          )}
+            {section === 'network' && (
+              <NetworkView snapshot={snapshot} history={history} searchQuery={searchQuery} />
+            )}
 
-          {section === 'system' && (
-            <SystemView
-              snapshot={snapshot}
-              routerUrl={settings.routerUrl}
-              searchQuery={searchQuery}
-              onReconnectWan={handleReconnectWan}
-              onRebootRouter={handleRebootRouter}
-            />
-          )}
+            {section === 'system' && (
+              <SystemView
+                snapshot={snapshot}
+                routerUrl={settings.routerUrl}
+                searchQuery={searchQuery}
+                onReconnectWan={handleReconnectWan}
+                onRebootRouter={handleRebootRouter}
+              />
+            )}
 
-          {section === 'settings' && (
-            <SettingsView
-              settings={settings}
-              onUpdateSettings={handleUpdateSettings}
-              onExportBackup={handleExportBackup}
-              onImportBackup={handleImportBackup}
-              source={snapshot.source}
-              liveError={liveError}
-            />
-          )}
+            {section === 'settings' && (
+              <SettingsView
+                settings={settings}
+                onUpdateSettings={handleUpdateSettings}
+                onExportBackup={handleExportBackup}
+                onImportBackup={handleImportBackup}
+                source={snapshot.source}
+                liveError={liveError}
+              />
+            )}
+          </Suspense>
         </div>
       </main>
 

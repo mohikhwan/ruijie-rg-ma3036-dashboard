@@ -10,9 +10,11 @@ ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 echo "1/4 Building Ruijie RG-MA3036 Dashboard production bundle..."
 cd "${ROOT_DIR}"
 npm run build
+echo "    Pre-compressing static JS/CSS assets for uhttpd..."
+find dist/assets -type f \( -name '*.js' -o -name '*.css' \) -exec gzip -9 -k -f {} +
 
 echo "2/4 Preparing directories on ${TARGET}..."
-ssh ${SSH_OPTS} "${TARGET}" 'mkdir -p /www/dashboard/agent /www/cgi-bin /etc/dashboard /usr/sbin /usr/lib/lua/luci/controller/admin /usr/lib/lua/luci/view/dashboard'
+ssh ${SSH_OPTS} "${TARGET}" 'rm -rf /www/dashboard/assets && mkdir -p /www/dashboard/agent /www/cgi-bin /etc/dashboard /usr/sbin /usr/lib/lua/luci/controller/admin /usr/lib/lua/luci/view/dashboard'
 
 echo "3/4 Uploading SPA bundle, native Lua API, classic LuCI view & mini-server agent..."
 scp ${SCP_OPTS} -r dist/* "${TARGET}:/www/dashboard/"
