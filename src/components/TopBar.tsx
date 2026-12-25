@@ -50,11 +50,11 @@ interface TopBarProps {
 const SECTION_META: Record<NavSection, { title: string; subtitle: string }> = {
   overview: {
     title: 'Router & Homelab Overview',
-    subtitle: 'Ruijie RG-MA3036 (IPQ5018) · ArmLogin Mini Server Fleet',
+    subtitle: 'Ruijie RG-MA3036 (IPQ5018) · Mini Server Fleet',
   },
   servers: {
-    title: 'Mini Servers (ArmLogin)',
-    subtitle: 'LAN mini server node fleet health, metrics & services',
+    title: 'Mini Servers',
+    subtitle: 'LAN mini server fleet health, metrics & hosted services',
   },
   cameras: {
     title: 'IP Cameras (CCTV)',
@@ -150,7 +150,7 @@ export const TopBar: React.FC<TopBarProps> = ({
     title: baseMeta.title,
     subtitle:
       section === 'overview' && routerModel
-        ? `${routerModel} · ArmLogin Mini Server Fleet`
+        ? `${routerModel} · Mini Server Fleet`
         : section === 'settings' && routerIp
           ? `Configure ${routerIp} API, quick apps, and LuCI installation`
           : baseMeta.subtitle,

@@ -580,7 +580,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
       </div>
 
-      {/* MINI SERVERS (ARMLOGIN) OVERVIEW SECTION */}
+      {/* MINI SERVERS OVERVIEW SECTION */}
       <section className="space-y-4">
         <div className="glass-panel flex flex-col gap-3.5 rounded-3xl p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4">
           <div className="flex items-start gap-3 sm:items-center">
@@ -590,14 +590,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-[15px] font-semibold tracking-tight text-slate-900 dark:text-white sm:text-base">
-                  Mini Servers (ArmLogin Fleet)
+                  Mini Servers
                 </h3>
                 <span className="shrink-0 whitespace-nowrap rounded-full bg-emerald-500/12 px-2.5 py-0.5 font-mono-tabular text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
                   {onlineServers.length}/{servers.length} Online
                 </span>
               </div>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Amlogic &amp; Armbian cluster · {totalContainers} running containers · Avg{' '}
+                Homelab mini server cluster · {totalContainers} running containers · Avg{' '}
                 <span className="font-mono-tabular">{avgServerTemp}°C</span>
                 {filteredServers.length > 1 && (
                   <span className="ml-2 hidden text-[11px] text-slate-400 sm:inline">
@@ -613,7 +613,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             onClick={onOpenServersPage}
             className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200/90 bg-white/80 px-3.5 py-2 text-xs font-semibold text-slate-700 transition-all hover:border-sky-400/50 hover:text-sky-600 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/10 sm:w-auto"
           >
-            Manage Fleet
+            Manage Servers
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>

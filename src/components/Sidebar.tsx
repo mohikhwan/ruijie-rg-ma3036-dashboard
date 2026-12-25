@@ -217,7 +217,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
         <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
           {source === 'live'
-            ? `Streaming live metrics from ${routerIp} & ArmLogin cluster.`
+            ? `Streaming live metrics from ${routerIp} & mini servers.`
             : `Waiting for /cgi-bin/dashboard-api on ${routerIp}.`}
         </p>
         <div className="mt-2.5 flex items-center justify-between border-t border-slate-200/70 pt-2.5 dark:border-white/10">

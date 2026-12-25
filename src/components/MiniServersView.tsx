@@ -736,7 +736,7 @@ export const MiniServersView: React.FC<MiniServersViewProps> = ({
           >
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-base font-semibold text-slate-900 dark:text-white">
-                {form.id ? 'Edit Mini Server' : 'Add ArmLogin Mini Server'}
+                {form.id ? 'Edit Mini Server' : 'Add Mini Server'}
               </h3>
               <button
                 type="button"
@@ -787,7 +787,7 @@ export const MiniServersView: React.FC<MiniServersViewProps> = ({
                   required
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="ArmLogin Node 05"
+                  placeholder="Mini Server 01"
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs outline-none focus:border-sky-400 dark:border-white/10 dark:bg-white/[0.06]"
                 />
               </label>
@@ -919,7 +919,7 @@ export const MiniServersView: React.FC<MiniServersViewProps> = ({
           <div className="glass-panel-strong relative z-10 w-full max-w-xl rounded-3xl p-6 shadow-2xl">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-base font-semibold text-slate-900 dark:text-white">
-                Install ArmLogin Metrics Agent (Zero Dependencies)
+                Install Node Metrics Agent (Zero Dependencies)
               </h3>
               <button
                 type="button"

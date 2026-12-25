@@ -1,6 +1,6 @@
 # Ruijie RG-MA3036 — OpenWrt Dashboard
 
-Modern Crisp Light Glass (with Dark Mode toggle) web dashboard built specifically for **Ruijie RG-MA3036 (`Qualcomm IPQ5018`, OpenWrt Chaos Calmer 15.05.1)** on port `8088` (`http://192.168.20.100:8088`), complete with **ArmLogin** LAN mini server fleet monitoring.
+Modern Crisp Light Glass (with Dark Mode toggle) web dashboard built specifically for **Ruijie RG-MA3036 (`Qualcomm IPQ5018`, OpenWrt Chaos Calmer 15.05.1)** on port `8088` (`http://192.168.20.100:8088`), complete with LAN mini server fleet & IP camera monitoring.
 
 ## Features
 - **Ruijie RG-MA3036 Overview**: Live ISP & WAN (`pppoe-wan`) telemetry, System Identity (`Ruijie RG-MA3036 (IPQ5018)`, `OpenWrt Chaos Calmer 15.05.1`, kernel `4.4.60`), CPU / IPQ5018 SoC Temperature / Memory / Conntrack gauges, 1-click **Release RAM**, and quick shortcuts to Ruijie eWeb, Classic LuCI, Interfaces, Firewall, DHCP & DNS, and System Logs.
