@@ -35,6 +35,8 @@
     color: #0f172a;
     min-height: 100%;
     overflow-x: clip;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
   }
 
   .dark body,

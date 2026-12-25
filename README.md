@@ -16,6 +16,7 @@ Designed to run natively on the router's built-in **Lua + `uhttpd` + `ubus` + `n
 - **Webhook Alerts (Cron Monitor):** Background Lua monitor (`/usr/sbin/dashboard-alert-monitor`) running every 5 minutes with deduplicated trigger/recovery notifications to **Telegram** (supports **Message Thread ID** for Forum Topics), **ntfy**, or **Discord**.
 - **Backup, Restore & Quick Controls:** 1-click JSON export/restore of all dashboard configs, plus confirmed **Reconnect WAN** and **Reboot Router** actions.
 - **Global Search (`Cmd/Ctrl + K`):** Instant cross-dashboard search across mini servers, services/ports, IP cameras, LAN clients, interfaces, processes, and logs.
+- **PWA Mobile App Support:** Web manifest, iOS/Android home screen icons, safe-area inset layout, and static asset service worker for fullscreen standalone use on phones.
 
 ---
 
