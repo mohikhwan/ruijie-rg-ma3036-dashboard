@@ -2,34 +2,57 @@
 """
 ArmLogin Mini Server Telemetry Agent (Zero External Dependencies)
 Runs on Armbian / Debian / Ubuntu Amlogic STBs (HG680P, B860H, X96 Max+, etc.)
-Exposes GET /metrics JSON on port 9109 for OpenWrt Dashboard.
+Exposes GET /metrics JSON on port 9109 for Ruijie RG-MA3036 OpenWrt Dashboard.
 """
 
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import platform
 import shutil
 import socket
 import subprocess
+import threading
 import time
 
 PORT = int(os.environ.get("ARMLOGIN_AGENT_PORT", "9109"))
+DOCKER_CACHE_TTL = 10.0
+
+_state_lock = threading.Lock()
+_prev_cpu = None
+_docker_cache = (0.0, 0, 0)
+_has_docker = shutil.which("docker") is not None
+
+
+def _read_proc_stat():
+    with open("/proc/stat", "r") as f:
+        parts = f.readline().split()[1:]
+    vals = [int(x) for x in parts]
+    idle = vals[3] + (vals[4] if len(vals) > 4 else 0)
+    return sum(vals), idle
 
 
 def read_cpu_percent():
-    def read_stat():
-        with open("/proc/stat", "r") as f:
-            parts = f.readline().split()[1:]
-        vals = [int(x) for x in parts]
-        idle = vals[3] + (vals[4] if len(vals) > 4 else 0)
-        return sum(vals), idle
+    global _prev_cpu
+    curr = _read_proc_stat()
+    with _state_lock:
+        prev = _prev_cpu
+        _prev_cpu = curr
 
-    t1, i1 = read_stat()
-    time.sleep(0.15)
-    t2, i2 = read_stat()
-    dt = max(t2 - t1, 1)
-    return max(0, min(100, round(((dt - (i2 - i1)) * 100) / dt)))
+    if prev is None:
+        time.sleep(0.05)
+        curr2 = _read_proc_stat()
+        with _state_lock:
+            _prev_cpu = curr2
+        dt = max(curr2[0] - curr[0], 1)
+        di = curr2[1] - curr[1]
+        return max(0, min(100, round(((dt - di) * 100) / dt)))
+
+    dt = curr[0] - prev[0]
+    if dt <= 0:
+        return 0
+    di = curr[1] - prev[1]
+    return max(0, min(100, round(((dt - di) * 100) / dt)))
 
 
 def read_mem_mb():
@@ -68,8 +91,14 @@ def read_os_name():
 
 
 def read_docker_counts():
-    if not shutil.which("docker"):
+    global _docker_cache
+    if not _has_docker:
         return 0, 0
+    now = time.monotonic()
+    with _state_lock:
+        ts, running, total = _docker_cache
+        if now - ts < DOCKER_CACHE_TTL:
+            return running, total
     try:
         out = subprocess.check_output(
             ["docker", "ps", "-a", "--format", "{{.State}}"],
@@ -78,9 +107,19 @@ def read_docker_counts():
         ).decode()
         lines = [l.strip() for l in out.splitlines() if l.strip()]
         running = sum(1 for l in lines if l == "running")
-        return running, len(lines)
+        total = len(lines)
     except Exception:
-        return 0, 0
+        running, total = 0, 0
+
+    with _state_lock:
+        _docker_cache = (time.monotonic(), running, total)
+    return running, total
+
+
+_OS_NAME = read_os_name()
+_KERNEL = platform.release()
+_ARCH = platform.machine()
+_CPU_CORES = os.cpu_count() or 4
 
 
 def collect_metrics():
@@ -93,10 +132,10 @@ def collect_metrics():
 
     return {
         "hostname": socket.gethostname(),
-        "os": read_os_name(),
-        "kernel": platform.release(),
-        "arch": platform.machine(),
-        "cpuCores": os.cpu_count() or 4,
+        "os": _OS_NAME,
+        "kernel": _KERNEL,
+        "arch": _ARCH,
+        "cpuCores": _CPU_CORES,
         "cpuPercent": read_cpu_percent(),
         "memUsedMb": mem_used,
         "memTotalMb": mem_total,
@@ -120,6 +159,7 @@ class Handler(BaseHTTPRequestHandler):
         body = json.dumps(collect_metrics()).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -130,4 +170,5 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    HTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+    _prev_cpu = _read_proc_stat()
+    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

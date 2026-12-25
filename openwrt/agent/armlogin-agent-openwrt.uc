@@ -1,7 +1,10 @@
 #!/usr/bin/ucode
 'use strict';
 
-import { readfile, popen } from 'fs';
+import { readfile, writefile, popen, stat } from 'fs';
+
+const CPU_STATE = '/tmp/armlogin-agent-cpu.json';
+const DOCKER_CACHE = '/tmp/armlogin-agent-docker.json';
 
 function run_cmd(cmd) {
 	let p = popen(cmd, 'r');
@@ -15,22 +18,25 @@ function round_int(v) {
 	return int((+v) + 0.5);
 }
 
+function read_json(path) {
+	let raw = readfile(path);
+	if (!raw) return null;
+	try { return json(raw); } catch (e) { return null; }
+}
+
 function read_cpu_percent() {
-	function snap() {
-		let line = split(readfile('/proc/stat') || '', '\n')[0] || '';
-		let p = filter(split(line, /\s+/), (x) => length(x) > 0);
-		if (length(p) < 5) return [0, 0];
-		let total = 0;
-		for (let i = 1; i < length(p); i++) total += +p[i];
-		let idle = +p[4] + (length(p) > 5 ? +p[5] : 0);
-		return [total, idle];
-	}
-	let s1 = snap();
-	sleep(150);
-	let s2 = snap();
-	let dt = s2[0] - s1[0];
-	if (dt <= 0) return 0;
-	let pct = round_int(((dt - (s2[1] - s1[1])) * 100.0) / dt);
+	let line = split(readfile('/proc/stat') || '', '\n')[0] || '';
+	let p = filter(split(line, /\s+/), (x) => length(x) > 0);
+	if (length(p) < 5) return 0;
+	let total = 0;
+	for (let i = 1; i < length(p); i++) total += +p[i];
+	let idle = +p[4] + (length(p) > 5 ? +p[5] : 0);
+
+	let prev = read_json(CPU_STATE);
+	writefile(CPU_STATE, sprintf('%J', { total: total, idle: idle }));
+	if (!prev || total <= prev.total) return 0;
+	let dt = total - prev.total;
+	let pct = round_int(((dt - (idle - prev.idle)) * 100.0) / dt);
 	return pct < 0 ? 0 : (pct > 100 ? 100 : pct);
 }
 
@@ -86,11 +92,22 @@ function read_os_name() {
 }
 
 function read_docker_counts() {
+	let st = stat(DOCKER_CACHE);
+	let now = time();
+	if (st && (now - st.mtime) < 10) {
+		let cached = read_json(DOCKER_CACHE);
+		if (cached) return [cached.running || 0, cached.total || 0];
+	}
 	let out = run_cmd('command -v docker >/dev/null 2>&1 && docker ps -a --format "{{.State}}" 2>/dev/null');
-	if (!length(out)) return [0, 0];
-	let lines = filter(split(out, '\n'), (x) => length(trim(x)) > 0);
-	let running = length(filter(lines, (x) => trim(x) == 'running'));
-	return [running, length(lines)];
+	let running = 0;
+	let total = 0;
+	if (length(out)) {
+		let lines = filter(split(out, '\n'), (x) => length(trim(x)) > 0);
+		running = length(filter(lines, (x) => trim(x) == 'running'));
+		total = length(lines);
+	}
+	writefile(DOCKER_CACHE, sprintf('%J', { running: running, total: total }));
+	return [running, total];
 }
 
 let mem = read_mem_mb();
