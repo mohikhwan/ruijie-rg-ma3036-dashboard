@@ -1,0 +1,173 @@
+export type NavSection = 'overview' | 'servers' | 'network' | 'system' | 'settings'
+
+export interface IspInfo {
+  publicIp: string
+  provider: string
+  region: string
+  country: string
+  asn?: string
+  latencyMs: number
+}
+
+export interface RouterSystemInfo {
+  hostname: string
+  model: string
+  targetPlatform: string
+  firmwareVersion: string
+  kernelVersion: string
+  localTime: string
+  uptimeSeconds: number
+  temperatureC: number
+  cpuUsagePercent: number
+  cpuCores: number
+  loadAverage: [number, number, number]
+  routerIp: string
+}
+
+export interface MemoryInfo {
+  totalMb: number
+  usedMb: number
+  freeMb: number
+  bufferedMb: number
+  cachedMb: number
+  availableMb: number
+}
+
+export interface StorageMount {
+  mount: string
+  device: string
+  filesystem: string
+  totalGb: number
+  usedGb: number
+  percent: number
+}
+
+export interface NetworkInterface {
+  id: string
+  name: string
+  device: string
+  protocol: string
+  status: 'up' | 'down'
+  ipv4: string
+  gateway?: string
+  rxMbps: number
+  txMbps: number
+  rxTotalGb: number
+  txTotalGb: number
+  uptimeSeconds: number
+  mac?: string
+}
+
+export interface DhcpClient {
+  hostname: string
+  ip: string
+  mac: string
+  interface: string
+  leaseExpires: string
+  active: boolean
+  rxKbps?: number
+  txKbps?: number
+}
+
+export interface ProcessItem {
+  pid: number
+  user: string
+  command: string
+  cpuPercent: number
+  memMb: number
+  state: string
+}
+
+export interface SystemLogEntry {
+  id: string
+  timestamp: string
+  level: 'info' | 'warn' | 'err'
+  daemon: string
+  message: string
+}
+
+export interface TelemetryPoint {
+  time: string
+  cpu: number
+  temp: number
+  rxMbps: number
+  txMbps: number
+  memPercent: number
+}
+
+export interface ServerServiceLink {
+  name: string
+  port: number
+  protocol?: 'http' | 'https'
+  path?: string
+}
+
+export type ServerProbeMode = 'agent' | 'ssh' | 'ping'
+
+export interface ArmMiniServer {
+  id: string
+  name: string
+  hostname: string
+  ip: string
+  model: string
+  arch: string
+  os: string
+  kernel: string
+  role: string
+  status: 'online' | 'degraded' | 'offline'
+  probeMode: ServerProbeMode
+  agentPort: number
+  sshUser: string
+  sshPort: number
+  latencyMs: number
+  uptimeSeconds: number
+  cpuPercent: number
+  cpuCores: number
+  memUsedMb: number
+  memTotalMb: number
+  diskUsedGb: number
+  diskTotalGb: number
+  tempC: number
+  load1m: number
+  containersRunning: number
+  containersTotal: number
+  services: ServerServiceLink[]
+  tags: string[]
+  lastSeen: string
+  notes?: string
+}
+
+export interface QuickAppLink {
+  id: string
+  name: string
+  subtitle: string
+  url: string
+  icon: 'clash' | 'adguard' | 'yacd' | 'modem' | 'terminal' | 'files' | 'luci'
+  accent: string
+  status?: 'active' | 'idle'
+}
+
+export interface DashboardSnapshot {
+  source: 'live' | 'fallback'
+  fetchedAt: string
+  isp: IspInfo
+  system: RouterSystemInfo
+  memory: MemoryInfo
+  storage: StorageMount[]
+  interfaces: NetworkInterface[]
+  clients: DhcpClient[]
+  processes: ProcessItem[]
+  logs: SystemLogEntry[]
+  conntrack: {
+    active: number
+    max: number
+  }
+  servers: ArmMiniServer[]
+}
+
+export interface DashboardSettings {
+  routerUrl: string
+  pollIntervalMs: number
+  hidePublicIp: boolean
+  quickApps: QuickAppLink[]
+}

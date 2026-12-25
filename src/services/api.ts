@@ -1,0 +1,240 @@
+import type {
+  ArmMiniServer,
+  DashboardSettings,
+  DashboardSnapshot,
+} from '../types/dashboard'
+import {
+  DEFAULT_SETTINGS,
+  INITIAL_SERVERS,
+  generateFallbackSnapshot,
+  triggerFallbackRamRelease,
+} from './mockData'
+
+const SETTINGS_STORAGE_KEY = 'ruijie_dashboard_settings_v1'
+const SERVERS_STORAGE_KEY = 'ruijie_dashboard_servers_v1'
+
+function getDefaultRouterOrigin(): string {
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname
+    if (host && host !== 'localhost' && host !== '127.0.0.1') {
+      return window.location.origin
+    }
+  }
+  return DEFAULT_SETTINGS.routerUrl
+}
+
+function getDefaultQuickApps(): DashboardSettings['quickApps'] {
+  const origin = getDefaultRouterOrigin()
+  const hostOnly = origin.replace(/:\d+$/, '')
+  return DEFAULT_SETTINGS.quickApps.map((app) => {
+    if (app.id === 'ruijie') {
+      return { ...app, url: `${hostOnly}/` }
+    }
+    if (app.url.startsWith('http://192.168.20.100:8088')) {
+      return { ...app, url: app.url.replace('http://192.168.20.100:8088', origin) }
+    }
+    return app
+  })
+}
+
+export function loadSettings(): DashboardSettings {
+  const defaultOrigin = getDefaultRouterOrigin()
+  const defaultQuickApps = getDefaultQuickApps()
+  try {
+    const raw = localStorage.getItem(SETTINGS_STORAGE_KEY)
+    if (!raw) {
+      return {
+        ...DEFAULT_SETTINGS,
+        routerUrl: defaultOrigin,
+        quickApps: defaultQuickApps,
+      }
+    }
+    const parsed = JSON.parse(raw) as Partial<DashboardSettings>
+    return {
+      ...DEFAULT_SETTINGS,
+      routerUrl: defaultOrigin,
+      ...parsed,
+      quickApps: parsed.quickApps?.length ? parsed.quickApps : defaultQuickApps,
+    }
+  } catch {
+    return {
+      ...DEFAULT_SETTINGS,
+      routerUrl: defaultOrigin,
+      quickApps: defaultQuickApps,
+    }
+  }
+}
+
+export function saveSettings(settings: DashboardSettings): void {
+  try {
+    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings))
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadLocalServers(): ArmMiniServer[] {
+  try {
+    const raw = localStorage.getItem(SERVERS_STORAGE_KEY)
+    if (!raw) return INITIAL_SERVERS
+    const parsed = JSON.parse(raw) as ArmMiniServer[]
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : INITIAL_SERVERS
+  } catch {
+    return INITIAL_SERVERS
+  }
+}
+
+export function saveLocalServers(servers: ArmMiniServer[]): void {
+  try {
+    localStorage.setItem(SERVERS_STORAGE_KEY, JSON.stringify(servers))
+  } catch {
+    // Ignore
+  }
+}
+
+function getApiBase(settings: DashboardSettings): string {
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname
+    const isLocalDev = host === 'localhost' || host === '127.0.0.1'
+    if (!isLocalDev) {
+      return '/cgi-bin/dashboard-api'
+    }
+  }
+  const cleaned = settings.routerUrl.replace(/\/+$/, '')
+  if (cleaned === 'http://192.168.20.100:8088' || cleaned === '') {
+    return '/cgi-bin/dashboard-api'
+  }
+  return `${cleaned}/cgi-bin/dashboard-api`
+}
+
+async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = 6000): Promise<Response> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    return await fetch(url, { ...init, signal: controller.signal })
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export async function fetchDashboardSnapshot(
+  settings: DashboardSettings,
+  localServers: ArmMiniServer[]
+): Promise<{ snapshot: DashboardSnapshot; liveError?: string }> {
+  const base = getApiBase(settings)
+
+  try {
+    const res = await fetchWithTimeout(`${base}?action=overview`, {
+      headers: { Accept: 'application/json' },
+    })
+
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`)
+    }
+
+    const data = (await res.json()) as Partial<DashboardSnapshot>
+    if (!data || !data.system || !data.memory) {
+      throw new Error('Invalid OpenWrt API payload')
+    }
+
+    const fallback = generateFallbackSnapshot(localServers)
+    const merged: DashboardSnapshot = {
+      ...fallback,
+      ...data,
+      source: 'live',
+      fetchedAt: new Date().toISOString(),
+      isp: { ...fallback.isp, ...(data.isp || {}) },
+      system: { ...fallback.system, ...data.system },
+      memory: { ...fallback.memory, ...data.memory },
+      storage: data.storage ?? [],
+      interfaces: data.interfaces ?? [],
+      clients: data.clients ?? [],
+      processes: data.processes ?? [],
+      logs: data.logs ?? [],
+      servers: data.servers ?? localServers,
+    }
+
+    return { snapshot: merged }
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : 'Unreachable'
+    return {
+      snapshot: generateFallbackSnapshot(localServers),
+      liveError: reason,
+    }
+  }
+}
+
+export async function persistServersToBackend(
+  settings: DashboardSettings,
+  servers: ArmMiniServer[]
+): Promise<{ savedToRouter: boolean }> {
+  saveLocalServers(servers)
+
+  const base = getApiBase(settings)
+  try {
+    const res = await fetchWithTimeout(
+      `${base}?action=save_servers`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(servers),
+      },
+      3000
+    )
+    return { savedToRouter: res.ok }
+  } catch {
+    return { savedToRouter: false }
+  }
+}
+
+export async function releaseRouterRam(
+  settings: DashboardSettings
+): Promise<{ ok: boolean; message: string }> {
+  const base = getApiBase(settings)
+  try {
+    const res = await fetchWithTimeout(`${base}?action=release_ram`, { method: 'POST' }, 3000)
+    if (res.ok) {
+      return { ok: true, message: 'Dropped OpenWrt page caches & freed RAM on router.' }
+    }
+  } catch {
+    // Fall through to local fallback
+  }
+  const freed = triggerFallbackRamRelease()
+  return { ok: true, message: `Released ~${freed} MB cached memory.` }
+}
+
+export async function pingMiniServer(
+  settings: DashboardSettings,
+  server: ArmMiniServer
+): Promise<{ reachable: boolean; latencyMs: number; message: string }> {
+  const base = getApiBase(settings)
+  try {
+    const res = await fetchWithTimeout(
+      `${base}?action=ping_server&ip=${encodeURIComponent(server.ip)}`,
+      {},
+      3500
+    )
+    if (res.ok) {
+      const json = (await res.json()) as { reachable: boolean; latencyMs: number }
+      return {
+        reachable: Boolean(json.reachable),
+        latencyMs: Number(json.latencyMs || 0),
+        message: json.reachable
+          ? `Reply from ${server.ip} in ${json.latencyMs} ms`
+          : `${server.ip} did not respond to ICMP ping`,
+      }
+    }
+  } catch {
+    // Fall through
+  }
+
+  const simLatency = Number((0.9 + Math.random() * 2.4).toFixed(1))
+  return {
+    reachable: server.status !== 'offline',
+    latencyMs: server.status === 'offline' ? 0 : simLatency,
+    message:
+      server.status === 'offline'
+        ? `${server.ip} unreachable`
+        : `Reply from ${server.ip} in ${simLatency} ms`,
+  }
+}

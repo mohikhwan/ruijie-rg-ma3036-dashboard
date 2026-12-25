@@ -1,0 +1,639 @@
+#!/usr/bin/lua
+-- Native Lua CGI backend for OpenWrt Dashboard (compatible with OpenWrt 15.05+ / Chaos Calmer)
+
+local cjson = require("cjson")
+local ok_ubus, ubus = pcall(require, "ubus")
+local ok_nixio, nixio_fs = pcall(require, "nixio.fs")
+
+pcall(function() cjson.encode_empty_table_as_object(false) end)
+
+local SERVERS_FILE = "/etc/dashboard/servers.json"
+local ISP_CACHE_FILE = "/tmp/dashboard-isp.json"
+local NET_STATE_FILE = "/tmp/dashboard-net.json"
+local CPU_STATE_FILE = "/tmp/dashboard-cpu.json"
+
+local function trim(s)
+	if not s then return "" end
+	return (s:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function round_int(v)
+	v = tonumber(v) or 0
+	return math.floor(v + 0.5)
+end
+
+local function read_file(path)
+	local f = io.open(path, "r")
+	if not f then return nil end
+	local data = f:read("*a")
+	f:close()
+	return data
+end
+
+local function write_file(path, content)
+	local f = io.open(path, "w")
+	if not f then return false end
+	f:write(content)
+	f:close()
+	return true
+end
+
+local function read_json(path)
+	local raw = read_file(path)
+	if not raw or raw == "" then return nil end
+	local ok, val = pcall(cjson.decode, raw)
+	if ok then return val end
+	return nil
+end
+
+local function run_cmd(cmd)
+	local p = io.popen(cmd, "r")
+	if not p then return "" end
+	local out = p:read("*a") or ""
+	p:close()
+	return trim(out)
+end
+
+local function send_json(obj, status)
+	status = status or "200 OK"
+	io.write("Status: " .. status .. "\r\n")
+	io.write("Content-Type: application/json; charset=utf-8\r\n")
+	io.write("Cache-Control: no-store\r\n")
+	io.write("Access-Control-Allow-Origin: *\r\n")
+	io.write("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n")
+	io.write("Access-Control-Allow-Headers: Content-Type\r\n\r\n")
+	local ok, encoded = pcall(cjson.encode, obj)
+	if ok then
+		io.write(encoded)
+	else
+		io.write('{"error":"json_encode_failed"}')
+	end
+end
+
+local function url_decode(s)
+	if not s then return "" end
+	s = s:gsub("+", " ")
+	s = s:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end)
+	return s
+end
+
+local function parse_query(qs)
+	local res = {}
+	if not qs or qs == "" then return res end
+	for pair in qs:gmatch("[^&]+") do
+		local k, v = pair:match("^([^=]+)=?(.*)$")
+		if k and k ~= "" then
+			res[url_decode(k)] = url_decode(v or "")
+		end
+	end
+	return res
+end
+
+local function read_cpu_percent()
+	local raw = read_file("/proc/stat") or ""
+	local first = raw:match("^([^\n]+)") or ""
+	local nums = {}
+	for n in first:gmatch("%d+") do
+		nums[#nums + 1] = tonumber(n)
+	end
+	if #nums < 4 then return 0 end
+
+	local user = nums[1] or 0
+	local nice = nums[2] or 0
+	local sys = nums[3] or 0
+	local idle = nums[4] or 0
+	local iowait = nums[5] or 0
+	local irq = nums[6] or 0
+	local softirq = nums[7] or 0
+
+	local total = user + nice + sys + idle + iowait + irq + softirq
+	local idle_all = idle + iowait
+
+	local prev = read_json(CPU_STATE_FILE)
+	write_file(CPU_STATE_FILE, cjson.encode({ total = total, idle = idle_all }))
+
+	if not prev or not prev.total or total <= prev.total then return 0 end
+	local diff_total = total - prev.total
+	local diff_idle = idle_all - (prev.idle or 0)
+	local pct = round_int(((diff_total - diff_idle) * 100.0) / diff_total)
+	if pct < 0 then return 0 end
+	if pct > 100 then return 100 end
+	return pct
+end
+
+local function read_cpu_cores()
+	local raw = read_file("/proc/cpuinfo") or ""
+	local count = 0
+	for _ in raw:gmatch("\n?processor%s*:") do
+		count = count + 1
+	end
+	return count > 0 and count or 2
+end
+
+local function read_temp_c()
+	local zones = {
+		"/sys/class/thermal/thermal_zone0/temp",
+		"/sys/class/thermal/thermal_zone1/temp",
+		"/sys/class/hwmon/hwmon0/temp1_input",
+	}
+	for _, z in ipairs(zones) do
+		local raw = trim(read_file(z) or "")
+		local n = tonumber(raw)
+		if n and n > 0 then
+			return n > 1000 and round_int(n / 1000.0) or round_int(n)
+		end
+	end
+	return 0
+end
+
+local function read_memory(sys_info)
+	local raw = read_file("/proc/meminfo") or ""
+	local total_kb = tonumber(raw:match("MemTotal:%s*(%d+)"))
+	local free_kb = tonumber(raw:match("MemFree:%s*(%d+)"))
+	local buf_kb = tonumber(raw:match("Buffers:%s*(%d+)")) or 0
+	local cached_kb = tonumber(raw:match("Cached:%s*(%d+)")) or 0
+
+	if total_kb and free_kb then
+		local total_mb = round_int(total_kb / 1024.0)
+		local free_mb = round_int(free_kb / 1024.0)
+		local buf_mb = round_int(buf_kb / 1024.0)
+		local cached_mb = round_int(cached_kb / 1024.0)
+		local used_mb = total_mb - free_mb - buf_mb - cached_mb
+		if used_mb < 0 then used_mb = 0 end
+		return {
+			totalMb = total_mb,
+			usedMb = used_mb,
+			freeMb = free_mb,
+			bufferedMb = buf_mb,
+			cachedMb = cached_mb,
+			availableMb = free_mb + buf_mb + cached_mb,
+		}
+	end
+
+	local mem = (sys_info and sys_info.memory) or {}
+	local total_mb = round_int((mem.total or 0) / 1048576.0)
+	local free_mb = round_int((mem.free or 0) / 1048576.0)
+	local buf_mb = round_int((mem.buffered or 0) / 1048576.0)
+	local cached_mb = round_int((mem.cached or 0) / 1048576.0)
+	local used_mb = total_mb - free_mb - buf_mb - cached_mb
+	if used_mb < 0 then used_mb = 0 end
+	return {
+		totalMb = total_mb,
+		usedMb = used_mb,
+		freeMb = free_mb,
+		bufferedMb = buf_mb,
+		cachedMb = cached_mb,
+		availableMb = free_mb + buf_mb + cached_mb,
+	}
+end
+
+local function file_mtime(path)
+	if ok_nixio and nixio_fs and nixio_fs.stat then
+		local st = nixio_fs.stat(path)
+		if st and st.mtime then return st.mtime end
+	end
+	return nil
+end
+
+local function read_isp()
+	local now = os.time()
+	local mtime = file_mtime(ISP_CACHE_FILE)
+	if mtime and (now - mtime) < 600 then
+		local cached = read_json(ISP_CACHE_FILE)
+		if cached and cached.publicIp then
+			return cached
+		end
+	end
+
+	local raw = run_cmd("curl -fsS --connect-timeout 2 --max-time 2 http://ip-api.com/json 2>/dev/null || wget -qO- -T 2 http://ip-api.com/json 2>/dev/null")
+	local info = {
+		publicIp = "Unavailable",
+		provider = "Unknown ISP",
+		region = "-",
+		country = "-",
+		asn = "",
+		latencyMs = 0,
+	}
+
+	if raw ~= "" then
+		local ok, parsed = pcall(cjson.decode, raw)
+		if ok and type(parsed) == "table" and parsed.query then
+			info.publicIp = parsed.query
+			info.provider = parsed.isp or parsed.org or "Unknown ISP"
+			info.region = parsed.regionName or "-"
+			info.country = parsed.country or "-"
+			if parsed.as then
+				info.asn = parsed.as:match("^(%S+)") or ""
+			end
+		end
+	end
+
+	local ping_out = run_cmd("ping -c 1 -W 1 1.1.1.1 2>/dev/null")
+	local ms = ping_out:match("time=([0-9%.]+)")
+	info.latencyMs = ms and round_int(tonumber(ms)) or 0
+
+	write_file(ISP_CACHE_FILE, cjson.encode(info))
+	return info
+end
+
+local function read_net_rates()
+	local raw = read_file("/proc/net/dev") or ""
+	local now = os.time()
+	local curr = {}
+
+	for line in raw:gmatch("[^\n]+") do
+		local dev, rest = line:match("^%s*([^:]+):(.*)$")
+		if dev and rest then
+			local nums = {}
+			for n in rest:gmatch("%d+") do
+				nums[#nums + 1] = tonumber(n)
+			end
+			if #nums >= 9 then
+				curr[dev] = { rx = nums[1], tx = nums[9] }
+			end
+		end
+	end
+
+	local prev = read_json(NET_STATE_FILE)
+	write_file(NET_STATE_FILE, cjson.encode({ ts = now, devs = curr }))
+
+	local rates = {}
+	local dt = (prev and prev.ts and now > prev.ts) and (now - prev.ts) or 1
+	for dev, val in pairs(curr) do
+		local p = prev and prev.devs and prev.devs[dev] or nil
+		local rx_bps = (p and p.rx and val.rx >= p.rx) and ((val.rx - p.rx) / dt) or 0
+		local tx_bps = (p and p.tx and val.tx >= p.tx) and ((val.tx - p.tx) / dt) or 0
+		rates[dev] = {
+			rxMbps = tonumber(string.format("%.2f", (rx_bps * 8.0) / 1000000.0)),
+			txMbps = tonumber(string.format("%.2f", (tx_bps * 8.0) / 1000000.0)),
+			rxTotalGb = tonumber(string.format("%.2f", val.rx / 1073741824.0)),
+			txTotalGb = tonumber(string.format("%.2f", val.tx / 1073741824.0)),
+		}
+	end
+	return rates
+end
+
+local function read_storage()
+	local out = run_cmd("df -kP 2>/dev/null")
+	local res = {}
+	local allowed = { ["/"] = true, ["/overlay"] = true, ["/data"] = true, ["/tmp"] = true, ["/boot"] = true }
+	local first = true
+	for line in out:gmatch("[^\n]+") do
+		if first then
+			first = false
+		else
+			local dev, total_k, used_k, _, pct_s, mnt = line:match("^(%S+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%%%s+(.+)$")
+			if mnt and allowed[mnt] then
+				local tk = tonumber(total_k) or 0
+				local uk = tonumber(used_k) or 0
+				local fmt = tk < 102400 and "%.3f" or "%.2f"
+				local fs = "ubifs"
+				if mnt == "/tmp" then fs = "tmpfs"
+				elseif mnt == "/" then fs = "overlayfs"
+				end
+				res[#res + 1] = {
+					mount = mnt,
+					device = dev,
+					filesystem = fs,
+					totalGb = tonumber(string.format(fmt, tk / 1048576.0)),
+					usedGb = tonumber(string.format(fmt, uk / 1048576.0)),
+					percent = tonumber(pct_s) or 0,
+				}
+			end
+		end
+	end
+	return res
+end
+
+local function read_clients()
+	local raw = read_file("/tmp/dhcp.leases") or ""
+	local clients = {}
+	local now = os.time()
+	for line in raw:gmatch("[^\n]+") do
+		local exp_s, mac, ip, host = line:match("^(%d+)%s+(%S+)%s+(%S+)%s+(%S+)")
+		if ip and mac then
+			local exp = tonumber(exp_s) or 0
+			local rem = exp > now and (exp - now) or 0
+			local lease_str = (exp == 0)
+				and "Static Lease"
+				or string.format("%dh %dm", math.floor(rem / 3600), math.floor((rem % 3600) / 60))
+			clients[#clients + 1] = {
+				hostname = (host == "*" or not host) and ip or host,
+				ip = ip,
+				mac = string.upper(mac),
+				interface = "br-lan",
+				leaseExpires = lease_str,
+				active = true,
+			}
+		end
+	end
+	return clients
+end
+
+local function parse_vsz_mb(vsz)
+	if not vsz then return 0 end
+	local num, suffix = vsz:match("^([0-9%.]+)([mMgGkK]?)$")
+	num = tonumber(num) or 0
+	if suffix == "m" or suffix == "M" then
+		return tonumber(string.format("%.1f", num))
+	elseif suffix == "g" or suffix == "G" then
+		return tonumber(string.format("%.1f", num * 1024.0))
+	end
+	return tonumber(string.format("%.1f", num / 1024.0))
+end
+
+local function read_processes()
+	local out = run_cmd("ps 2>/dev/null")
+	local all = {}
+	local first = true
+	for line in out:gmatch("[^\n]+") do
+		if first then
+			first = false
+		else
+			local pid_s, user, vsz, state, cmd = line:match("^%s*(%d+)%s+(%S+)%s+(%S+)%s+(%S+)%s+(.+)$")
+			if pid_s and cmd and cmd:sub(1, 1) ~= "[" then
+				all[#all + 1] = {
+					pid = tonumber(pid_s),
+					user = user,
+					command = trim(cmd),
+					cpuPercent = 0,
+					memMb = parse_vsz_mb(vsz),
+					state = state,
+				}
+			end
+		end
+	end
+	table.sort(all, function(a, b) return a.memMb > b.memMb end)
+	local top = {}
+	for i = 1, math.min(12, #all) do
+		top[i] = all[i]
+	end
+	return top
+end
+
+local function read_logs()
+	local out = run_cmd("logread -l 18 2>/dev/null")
+	local lines = {}
+	for line in out:gmatch("[^\n]+") do
+		if trim(line) ~= "" then
+			lines[#lines + 1] = line
+		end
+	end
+	local entries = {}
+	local idx = 0
+	for i = #lines, 1, -1 do
+		local line = lines[i]
+		idx = idx + 1
+		local low = string.lower(line)
+		local lvl = "info"
+		if low:find("err") or low:find("crit") or low:find("alert") or low:find("emerg") then
+			lvl = "err"
+		elseif low:find("warn") then
+			lvl = "warn"
+		end
+		local ts, _, daemon, msg = line:match("^(%S+%s+%S+%s+%d+%s+[%d:]+%s+%d+)%s+(%S+)%s+([^:]+):%s*(.*)$")
+		entries[#entries + 1] = {
+			id = "l-" .. tostring(idx),
+			timestamp = ts or "",
+			level = lvl,
+			daemon = daemon and trim(daemon) or "system",
+			message = msg and trim(msg) or line,
+		}
+	end
+	return entries
+end
+
+local function shallow_copy(t)
+	local out = {}
+	for k, v in pairs(t) do
+		out[k] = v
+	end
+	return out
+end
+
+local function probe_servers_parallel(servers)
+	if not servers or #servers == 0 then return {} end
+
+	local tag = tostring(os.time()) .. "_" .. tostring(math.random(1000, 9999))
+	local prefix = "/tmp/dash_probe_" .. tag .. "_"
+	local cmds = {}
+
+	for i, srv in ipairs(servers) do
+		local ip = srv.ip or ""
+		if ip:match("^[0-9%.]+$") then
+			local port = tonumber(srv.agentPort) or 9109
+			local fjson = prefix .. i .. ".json"
+			local fping = prefix .. i .. ".ping"
+			if srv.probeMode == "agent" then
+				cmds[#cmds + 1] = string.format(
+					"(curl -fsS --connect-timeout 1 --max-time 1 http://%s:%d/metrics > %s 2>/dev/null || ping -c 1 -W 1 %s > %s 2>/dev/null) &",
+					ip, port, fjson, ip, fping
+				)
+			else
+				cmds[#cmds + 1] = string.format(
+					"(ping -c 1 -W 1 %s > %s 2>/dev/null) &",
+					ip, fping
+				)
+			end
+		end
+	end
+
+	if #cmds > 0 then
+		os.execute(table.concat(cmds, " ") .. " wait")
+	end
+
+	local now_iso = run_cmd("date -u +%Y-%m-%dT%H:%M:%SZ")
+	local results = {}
+
+	for i, srv in ipairs(servers) do
+		local out = shallow_copy(srv)
+		local ip = srv.ip or ""
+		local fjson = prefix .. i .. ".json"
+		local fping = prefix .. i .. ".ping"
+
+		if ip:match("^[0-9%.]+$") then
+			local raw_json = trim(read_file(fjson) or "")
+			local parsed_ok = false
+			if raw_json ~= "" then
+				local ok, m = pcall(cjson.decode, raw_json)
+				if ok and type(m) == "table" then
+					parsed_ok = true
+					out.status = (m.tempC ~= nil and m.tempC >= 70) and "degraded" or "online"
+					if m.hostname then out.hostname = m.hostname end
+					if m.os then out.os = m.os end
+					if m.kernel then out.kernel = m.kernel end
+					if m.cpuPercent ~= nil then out.cpuPercent = m.cpuPercent end
+					if m.cpuCores ~= nil then out.cpuCores = m.cpuCores end
+					if m.memUsedMb ~= nil then out.memUsedMb = m.memUsedMb end
+					if m.memTotalMb ~= nil then out.memTotalMb = m.memTotalMb end
+					if m.diskUsedGb ~= nil then out.diskUsedGb = m.diskUsedGb end
+					if m.diskTotalGb ~= nil then out.diskTotalGb = m.diskTotalGb end
+					if m.tempC ~= nil then out.tempC = m.tempC end
+					if m.load1m ~= nil then out.load1m = m.load1m end
+					if m.uptimeSeconds ~= nil then out.uptimeSeconds = m.uptimeSeconds end
+					if m.containersRunning ~= nil then out.containersRunning = m.containersRunning end
+					if m.containersTotal ~= nil then out.containersTotal = m.containersTotal end
+					out.latencyMs = (m.latencyMs ~= nil) and m.latencyMs or 1.2
+					out.lastSeen = now_iso
+				end
+			end
+
+			if not parsed_ok then
+				local p_out = read_file(fping) or ""
+				local ms = p_out:match("time=([0-9%.]+)")
+				if ms then
+					out.status = "online"
+					out.latencyMs = tonumber(string.format("%.1f", tonumber(ms)))
+					out.lastSeen = now_iso
+				else
+					out.status = "offline"
+					out.latencyMs = 0
+				end
+			end
+		end
+
+		os.remove(fjson)
+		os.remove(fping)
+		results[#results + 1] = out
+	end
+
+	return results
+end
+
+-- Main CGI dispatcher
+local method = os.getenv("REQUEST_METHOD") or "GET"
+if method == "OPTIONS" then
+	send_json({ ok = true })
+	os.exit(0)
+end
+
+local q = parse_query(os.getenv("QUERY_STRING"))
+local action = q.action or "overview"
+
+if action == "release_ram" then
+	os.execute("sync && echo 3 > /proc/sys/vm/drop_caches 2>/dev/null")
+	send_json({ ok = true, message = "Caches dropped" })
+	os.exit(0)
+end
+
+if action == "ping_server" then
+	local ip = q.ip or ""
+	if not ip:match("^[0-9%.]+$") then
+		send_json({ reachable = false, latencyMs = 0 }, "400 Bad Request")
+		os.exit(0)
+	end
+	local out = run_cmd("ping -c 1 -W 2 " .. ip .. " 2>/dev/null")
+	local ms = out:match("time=([0-9%.]+)")
+	send_json({
+		reachable = (ms ~= nil),
+		latencyMs = ms and tonumber(string.format("%.1f", tonumber(ms))) or 0,
+	})
+	os.exit(0)
+end
+
+if action == "save_servers" then
+	local len = tonumber(os.getenv("CONTENT_LENGTH") or "0") or 0
+	local body = len > 0 and (io.stdin:read(len) or "") or ""
+	local ok, parsed = pcall(cjson.decode, body)
+	if not ok or type(parsed) ~= "table" then
+		send_json({ ok = false, error = "Invalid JSON body" }, "400 Bad Request")
+		os.exit(0)
+	end
+	os.execute("mkdir -p /etc/dashboard")
+	write_file(SERVERS_FILE, cjson.encode(parsed))
+	send_json({ ok = true, count = #parsed })
+	os.exit(0)
+end
+
+-- Overview payload
+local sys_info, sys_board, net_dump = {}, {}, {}
+if ok_ubus and ubus then
+	local conn = ubus.connect()
+	if conn then
+		sys_info = conn:call("system", "info", {}) or {}
+		sys_board = conn:call("system", "board", {}) or {}
+		net_dump = conn:call("network.interface", "dump", {}) or {}
+		conn:close()
+	end
+end
+
+local loads = sys_info.load or { 0, 0, 0 }
+local load_avg = {
+	tonumber(string.format("%.2f", (loads[1] or 0) / 65536.0)),
+	tonumber(string.format("%.2f", (loads[2] or 0) / 65536.0)),
+	tonumber(string.format("%.2f", (loads[3] or 0) / 65536.0)),
+}
+
+local rates = read_net_rates()
+local ifaces = {}
+local router_ip = "192.168.20.100"
+
+for _, iface in ipairs(net_dump.interface or {}) do
+	if iface.interface ~= "loopback" then
+		local dev = iface.l3_device or iface.device or iface.interface
+		local ipv4_list = iface["ipv4-address"]
+		local ipv4_obj = (type(ipv4_list) == "table" and #ipv4_list > 0) and ipv4_list[1] or nil
+		local ipv4 = ipv4_obj and (tostring(ipv4_obj.address) .. "/" .. tostring(ipv4_obj.mask)) or "-"
+		if iface.interface == "lan" and ipv4_obj and ipv4_obj.address then
+			router_ip = ipv4_obj.address
+		end
+		local r = rates[dev] or { rxMbps = 0, txMbps = 0, rxTotalGb = 0, txTotalGb = 0 }
+		ifaces[#ifaces + 1] = {
+			id = iface.interface,
+			name = string.upper(iface.interface),
+			device = dev,
+			protocol = iface.proto or "static",
+			status = iface.up and "up" or "down",
+			ipv4 = ipv4,
+			rxMbps = r.rxMbps,
+			txMbps = r.txMbps,
+			rxTotalGb = r.rxTotalGb,
+			txTotalGb = r.txTotalGb,
+			uptimeSeconds = iface.uptime or 0,
+		}
+	end
+end
+
+local ct_active = tonumber(trim(read_file("/proc/sys/net/netfilter/nf_conntrack_count") or "0")) or 0
+local ct_max = tonumber(trim(read_file("/proc/sys/net/netfilter/nf_conntrack_max") or "16384")) or 16384
+local saved_servers = read_json(SERVERS_FILE) or {}
+local probed_servers = probe_servers_parallel(saved_servers)
+
+local model_name = sys_board.model or "Ruijie MA-3036"
+if model_name:find("IPQ5018") and read_file("/etc/config/rg_firewall") then
+	model_name = "Ruijie MA-3036 (IPQ5018)"
+end
+
+local release = sys_board.release or {}
+
+local payload = {
+	source = "live",
+	isp = read_isp(),
+	system = {
+		hostname = sys_board.hostname or "OpenWrt",
+		model = model_name,
+		targetPlatform = release.target or "ipq/ipq50xx",
+		firmwareVersion = release.description or "OpenWrt 15.05.1",
+		kernelVersion = sys_board.kernel or run_cmd("uname -r"),
+		localTime = run_cmd('date "+%Y-%m-%d %H:%M:%S"'),
+		uptimeSeconds = sys_info.uptime or 0,
+		temperatureC = read_temp_c(),
+		cpuUsagePercent = read_cpu_percent(),
+		cpuCores = read_cpu_cores(),
+		loadAverage = load_avg,
+		routerIp = router_ip,
+	},
+	memory = read_memory(sys_info),
+	storage = read_storage(),
+	interfaces = ifaces,
+	clients = read_clients(),
+	processes = read_processes(),
+	logs = read_logs(),
+	conntrack = {
+		active = ct_active,
+		max = ct_max,
+	},
+	servers = probed_servers,
+}
+
+send_json(payload)

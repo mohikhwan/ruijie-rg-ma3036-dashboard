@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+TARGET="${1:-admin@192.168.20.100}"
+SSH_OPTS="-o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa"
+SCP_OPTS="-O -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
+echo "1/4 Building Ruijie MA-3036 Dashboard production bundle..."
+cd "${ROOT_DIR}"
+npm run build
+
+echo "2/4 Preparing directories on ${TARGET}..."
+ssh ${SSH_OPTS} "${TARGET}" 'mkdir -p /www/dashboard/agent /www/cgi-bin /etc/dashboard /usr/lib/lua/luci/controller/admin /usr/lib/lua/luci/view/dashboard'
+
+echo "3/4 Uploading SPA bundle, native Lua API, classic LuCI view & mini-server agent..."
+scp ${SCP_OPTS} -r dist/* "${TARGET}:/www/dashboard/"
+scp ${SCP_OPTS} openwrt/agent/armlogin-agent.py openwrt/agent/install-agent.sh "${TARGET}:/www/dashboard/agent/"
+scp ${SCP_OPTS} openwrt/www/cgi-bin/dashboard-api "${TARGET}:/www/cgi-bin/dashboard-api"
+scp ${SCP_OPTS} openwrt/usr/lib/lua/luci/controller/admin/dashboard.lua "${TARGET}:/usr/lib/lua/luci/controller/admin/dashboard.lua"
+scp ${SCP_OPTS} openwrt/usr/lib/lua/luci/view/dashboard/overview.htm "${TARGET}:/usr/lib/lua/luci/view/dashboard/overview.htm"
+
+ssh ${SSH_OPTS} "${TARGET}" '[ -f /etc/dashboard/servers.json ]' || scp ${SCP_OPTS} openwrt/etc/dashboard/servers.json "${TARGET}:/etc/dashboard/servers.json"
+
+echo "4/4 Setting permissions & reloading LuCI + uhttpd..."
+ssh ${SSH_OPTS} "${TARGET}" '
+  chmod +x /www/cgi-bin/dashboard-api /www/dashboard/agent/install-agent.sh /www/dashboard/agent/armlogin-agent.py
+  chown -R root:root /www/dashboard /www/cgi-bin/dashboard-api /etc/dashboard /usr/lib/lua/luci/controller/admin/dashboard.lua /usr/lib/lua/luci/view/dashboard
+  rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache/
+  /etc/init.d/uhttpd restart
+  sync
+'
+
+HOST_IP="${TARGET#*@}"
+echo ""
+echo "Deployment complete!"
+echo "  -> Standalone Dashboard       : http://${HOST_IP}:8088/dashboard/"
+echo "  -> OpenWrt LuCI Integration   : http://${HOST_IP}:8088/cgi-bin/luci/admin/status/dashboard"
+echo "  -> Live API Endpoint          : http://${HOST_IP}:8088/cgi-bin/dashboard-api?action=overview"

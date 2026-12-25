@@ -1,0 +1,240 @@
+import React from 'react'
+import {
+  ArrowDown,
+  ArrowUp,
+  Laptop,
+  Network,
+  Radio,
+  Server,
+  Smartphone,
+  Tv,
+  Wifi,
+} from 'lucide-react'
+import type { DashboardSnapshot, TelemetryPoint } from '../types/dashboard'
+import { formatMbps, formatShortUptime } from '../utils/format'
+import { DualThroughputChart } from './Charts'
+
+interface NetworkViewProps {
+  snapshot: DashboardSnapshot
+  history: TelemetryPoint[]
+  searchQuery: string
+}
+
+function clientIcon(hostname: string) {
+  const lower = hostname.toLowerCase()
+  if (lower.includes('arm') || lower.includes('server') || lower.includes('node')) return Server
+  if (lower.includes('iphone') || lower.includes('android') || lower.includes('pixel')) return Smartphone
+  if (lower.includes('tv')) return Tv
+  return Laptop
+}
+
+export const NetworkView: React.FC<NetworkViewProps> = ({
+  snapshot,
+  history,
+  searchQuery,
+}) => {
+  const { interfaces, clients } = snapshot
+
+  const filteredClients = clients.filter((c) => {
+    if (!searchQuery.trim()) return true
+    const q = searchQuery.toLowerCase()
+    return (
+      c.hostname.toLowerCase().includes(q) ||
+      c.ip.includes(q) ||
+      c.mac.toLowerCase().includes(q)
+    )
+  })
+
+  return (
+    <div className="space-y-5">
+      {/* Live Aggregate WAN Chart */}
+      <section className="glass-panel rounded-3xl p-5 sm:p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+              Real-Time WAN Traffic
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Live ingress &amp; egress rate across primary gateway uplink
+            </p>
+          </div>
+          <div className="flex items-center gap-4 text-xs">
+            <span className="flex items-center gap-1.5 font-medium text-sky-600 dark:text-sky-400">
+              <span className="h-2.5 w-2.5 rounded-full bg-sky-500" />
+              Download (Rx)
+            </span>
+            <span className="flex items-center gap-1.5 font-medium text-indigo-600 dark:text-indigo-400">
+              <span className="h-2.5 w-2.5 rounded-full bg-indigo-500" />
+              Upload (Tx)
+            </span>
+          </div>
+        </div>
+        <DualThroughputChart
+          rxValues={history.map((h) => h.rxMbps)}
+          txValues={history.map((h) => h.txMbps)}
+          height={150}
+        />
+      </section>
+
+      {/* Interfaces Bento Grid */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {interfaces.map((iface) => (
+          <div key={iface.id} className="glass-panel glass-panel-hover rounded-3xl p-5">
+            <div className="flex items-start justify-between">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-sky-500/12 text-sky-600 dark:text-sky-400">
+                  {iface.id === 'wwan' ? (
+                    <Radio className="h-5 w-5" />
+                  ) : iface.id === 'lan' ? (
+                    <Wifi className="h-5 w-5" />
+                  ) : (
+                    <Network className="h-5 w-5" />
+                  )}
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
+                      {iface.name}
+                    </h4>
+                    <span className="font-mono-tabular rounded-md bg-slate-900/[0.05] px-1.5 py-0.5 text-[10px] text-slate-500 dark:bg-white/10 dark:text-slate-300">
+                      {iface.device}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{iface.protocol}</p>
+                </div>
+              </div>
+
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                  iface.status === 'up'
+                    ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-rose-500/12 text-rose-700 dark:text-rose-300'
+                }`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    iface.status === 'up' ? 'bg-emerald-500' : 'bg-rose-500'
+                  }`}
+                />
+                {iface.status.toUpperCase()}
+              </span>
+            </div>
+
+            <div className="mt-4 grid grid-cols-2 gap-3 text-xs">
+              <div className="glass-inset rounded-2xl p-3">
+                <div className="text-[10.5px] text-slate-400">IPv4 Address</div>
+                <div className="font-mono-tabular mt-0.5 font-semibold text-slate-800 dark:text-slate-100">
+                  {iface.ipv4}
+                </div>
+                {iface.gateway && (
+                  <div className="font-mono-tabular mt-0.5 text-[10.5px] text-slate-400">
+                    GW {iface.gateway}
+                  </div>
+                )}
+              </div>
+
+              <div className="glass-inset rounded-2xl p-3">
+                <div className="text-[10.5px] text-slate-400">Live Rate</div>
+                <div className="mt-0.5 flex items-center gap-3 font-mono-tabular font-semibold">
+                  <span className="flex items-center gap-0.5 text-sky-600 dark:text-sky-400">
+                    <ArrowDown className="h-3 w-3" />
+                    {formatMbps(iface.rxMbps)}
+                  </span>
+                  <span className="flex items-center gap-0.5 text-indigo-600 dark:text-indigo-400">
+                    <ArrowUp className="h-3 w-3" />
+                    {formatMbps(iface.txMbps)}
+                  </span>
+                </div>
+                <div className="font-mono-tabular mt-0.5 text-[10.5px] text-slate-400">
+                  Up {formatShortUptime(iface.uptimeSeconds)}
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-3 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+              <span>
+                Total Rx: <strong className="font-mono-tabular">{iface.rxTotalGb} GB</strong> · Tx:{' '}
+                <strong className="font-mono-tabular">{iface.txTotalGb} GB</strong>
+              </span>
+              {iface.mac && <span className="font-mono-tabular text-slate-400">{iface.mac}</span>}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* DHCP Leases & Active Clients Table */}
+      <section className="glass-panel rounded-3xl p-5 sm:p-6">
+        <div className="mb-4 flex items-center justify-between">
+          <div>
+            <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+              Connected Clients &amp; DHCP Leases
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {filteredClients.length} devices visible on <span className="font-mono-tabular">192.168.20.0/24</span>
+            </p>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-slate-200/70 text-[11px] uppercase tracking-wider text-slate-400 dark:border-white/10">
+                <th className="pb-3 font-semibold">Device</th>
+                <th className="pb-3 font-semibold">IPv4</th>
+                <th className="pb-3 font-semibold">MAC Address</th>
+                <th className="pb-3 font-semibold">Interface</th>
+                <th className="pb-3 font-semibold">Lease</th>
+                <th className="pb-3 text-right font-semibold">Activity</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200/50 dark:divide-white/[0.06]">
+              {filteredClients.map((client) => {
+                const Icon = clientIcon(client.hostname)
+                return (
+                  <tr
+                    key={`${client.ip}-${client.mac}`}
+                    className="transition-colors hover:bg-slate-900/[0.025] dark:hover:bg-white/[0.03]"
+                  >
+                    <td className="py-3 pr-4">
+                      <div className="flex items-center gap-2.5">
+                        <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900/[0.04] text-slate-600 dark:bg-white/[0.07] dark:text-slate-300">
+                          <Icon className="h-4 w-4" />
+                        </div>
+                        <span className="font-semibold text-slate-800 dark:text-slate-100">
+                          {client.hostname}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="font-mono-tabular py-3 pr-4 font-medium text-sky-700 dark:text-sky-300">
+                      {client.ip}
+                    </td>
+                    <td className="font-mono-tabular py-3 pr-4 text-slate-500 dark:text-slate-400">
+                      {client.mac}
+                    </td>
+                    <td className="font-mono-tabular py-3 pr-4 text-slate-500 dark:text-slate-400">
+                      {client.interface}
+                    </td>
+                    <td className="py-3 pr-4">
+                      <span
+                        className={`rounded-lg px-2 py-0.5 text-[11px] font-medium ${
+                          client.leaseExpires === 'Static Lease'
+                            ? 'bg-indigo-500/12 text-indigo-700 dark:text-indigo-300'
+                            : 'bg-slate-200/70 text-slate-600 dark:bg-white/10 dark:text-slate-300'
+                        }`}
+                      >
+                        {client.leaseExpires}
+                      </span>
+                    </td>
+                    <td className="font-mono-tabular py-3 text-right text-slate-600 dark:text-slate-300">
+                      {client.rxKbps ? `${(client.rxKbps / 1000).toFixed(1)} Mbps` : 'Idle'}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  )
+}
