@@ -60,8 +60,8 @@ interface CameraFormState {
 const EMPTY_FORM: CameraFormState = {
   name: '',
   location: '',
-  ip: '192.168.20.',
-  brand: 'O-KAM',
+  ip: '',
+  brand: '',
   model: '',
   protocol: 'rtsp',
   rtspPort: 554,
@@ -786,7 +786,7 @@ export const CamerasView: React.FC<CamerasViewProps> = ({
                   required
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="e.g. O-KAM Atap"
+                  placeholder="e.g. Kamera Teras"
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs outline-none focus:border-sky-400 dark:border-white/10 dark:bg-white/[0.06]"
                 />
               </label>
@@ -807,7 +807,7 @@ export const CamerasView: React.FC<CamerasViewProps> = ({
                   required
                   value={form.ip}
                   onChange={(e) => setForm({ ...form, ip: e.target.value })}
-                  placeholder="192.168.20.157"
+                  placeholder="192.168.1.150"
                   className="font-mono-tabular mt-1 w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs outline-none focus:border-sky-400 dark:border-white/10 dark:bg-white/[0.06]"
                 />
               </label>
@@ -935,7 +935,7 @@ export const CamerasView: React.FC<CamerasViewProps> = ({
                 <input
                   value={form.snapshotUrl}
                   onChange={(e) => setForm({ ...form, snapshotUrl: e.target.value })}
-                  placeholder="http://192.168.20.157/snapshot.jpg"
+                  placeholder="http://192.168.1.150/snapshot.jpg"
                   className="font-mono-tabular mt-1 w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs outline-none focus:border-sky-400 dark:border-white/10 dark:bg-white/[0.06]"
                 />
               </label>
@@ -947,7 +947,7 @@ export const CamerasView: React.FC<CamerasViewProps> = ({
                 <input
                   value={form.webUrl}
                   onChange={(e) => setForm({ ...form, webUrl: e.target.value })}
-                  placeholder="http://192.168.20.157:8080"
+                  placeholder="http://192.168.1.150:8080"
                   className="font-mono-tabular mt-1 w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs outline-none focus:border-sky-400 dark:border-white/10 dark:bg-white/[0.06]"
                 />
               </label>

@@ -376,7 +376,9 @@ export const NetworkView: React.FC<NetworkViewProps> = ({
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {activeCount} active / {clients.length} total devices on{' '}
-              <span className="font-mono-tabular">192.168.20.0/24</span>
+              <span className="font-mono-tabular">
+                {snapshot.interfaces.find((i) => i.id === 'lan')?.ipv4 || snapshot.system.routerIp}
+              </span>
             </p>
           </div>
 

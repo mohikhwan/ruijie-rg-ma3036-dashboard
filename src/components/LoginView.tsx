@@ -79,7 +79,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 autoComplete="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="root or admin"
+                placeholder="Enter username"
                 className="w-full rounded-2xl border border-slate-200/90 bg-white/80 py-2.5 pr-4 pl-10 text-sm text-slate-900 placeholder-slate-400 outline-none transition-all focus:border-sky-400 focus:ring-2 focus:ring-sky-500/20 dark:border-white/10 dark:bg-white/[0.06] dark:text-white"
               />
             </div>
@@ -97,7 +97,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 autoFocus
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter OpenWrt password"
+                placeholder="Enter password"
                 className="w-full rounded-2xl border border-slate-200/90 bg-white/80 py-2.5 pr-10 pl-10 text-sm text-slate-900 placeholder-slate-400 outline-none transition-all focus:border-sky-400 focus:ring-2 focus:ring-sky-500/20 dark:border-white/10 dark:bg-white/[0.06] dark:text-white"
               />
               <button
@@ -117,14 +117,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
             className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-sky-600 to-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-sky-500/25 transition-all hover:from-sky-500 hover:to-indigo-500 active:scale-[0.99] disabled:opacity-60"
           >
             <ShieldCheck className="h-4 w-4" />
-            {submitting ? 'Signing in...' : 'Sign In to Dashboard'}
+            {submitting ? 'Signing in...' : 'Sign In'}
           </button>
         </form>
 
-        <p className="mt-5 text-center text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">
-          Protected by OpenWrt router authentication (<span className="font-mono-tabular">root</span> LuCI /{' '}
-          <span className="font-mono-tabular">admin</span> SSH).
-        </p>
       </div>
     </div>
   )

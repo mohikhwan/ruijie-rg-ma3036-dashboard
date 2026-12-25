@@ -4,7 +4,7 @@ import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  const routerTarget = env.VITE_OPENWRT_URL || 'http://192.168.20.100:8088'
+  const routerTarget = env.VITE_OPENWRT_URL || 'http://192.168.1.1:8088'
 
   return {
     base: './',

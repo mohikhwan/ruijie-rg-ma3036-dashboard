@@ -72,7 +72,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     window.location.hostname !== 'localhost' &&
     window.location.hostname !== '127.0.0.1'
       ? window.location.origin
-      : settings.routerUrl.replace(/\/+$/, '') || 'http://192.168.20.100:8088'
+      : settings.routerUrl.replace(/\/+$/, '') || 'http://192.168.1.1:8088'
   const currentHost = currentOrigin.replace(/^https?:\/\//, '').replace(/:\d+$/, '')
   const deployCmd = `./deploy/install-ruijie.sh admin@${currentHost}`
 
@@ -120,7 +120,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <input
               value={draft.routerUrl}
               onChange={(e) => setDraft({ ...draft, routerUrl: e.target.value })}
-              placeholder="http://192.168.20.100:8088"
+              placeholder="http://192.168.1.1:8088"
               className="font-mono-tabular mt-1.5 w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs outline-none focus:border-sky-400 dark:border-white/10 dark:bg-white/[0.06]"
             />
           </label>

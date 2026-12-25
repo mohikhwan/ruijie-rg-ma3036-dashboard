@@ -34,8 +34,8 @@ function getDefaultQuickApps(): DashboardSettings['quickApps'] {
     if (app.id === 'ruijie') {
       return { ...app, url: `${hostOnly}/` }
     }
-    if (app.url.startsWith('http://192.168.20.100:8088')) {
-      return { ...app, url: app.url.replace('http://192.168.20.100:8088', origin) }
+    if (app.url.startsWith('http://192.168.1.1:8088')) {
+      return { ...app, url: app.url.replace('http://192.168.1.1:8088', origin) }
     }
     return app
   })
@@ -149,7 +149,7 @@ function getApiBase(settings: DashboardSettings): string {
     }
   }
   const cleaned = settings.routerUrl.replace(/\/+$/, '')
-  if (cleaned === 'http://192.168.20.100:8088' || cleaned === '') {
+  if (cleaned === 'http://192.168.1.1:8088' || cleaned === '') {
     return '/cgi-bin/dashboard-api'
   }
   return `${cleaned}/cgi-bin/dashboard-api`

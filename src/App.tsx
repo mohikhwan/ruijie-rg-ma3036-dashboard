@@ -434,7 +434,7 @@ export const App: React.FC = () => {
   }
 
   if (authState === 'unauthenticated') {
-    const routerHost = settings.routerUrl.replace(/^https?:\/\//, '') || '192.168.20.100:8088'
+    const routerHost = settings.routerUrl.replace(/^https?:\/\//, '') || '192.168.1.1:8088'
     return (
       <LoginView
         onLogin={handleLogin}

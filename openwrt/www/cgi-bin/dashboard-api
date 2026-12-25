@@ -1396,7 +1396,7 @@ local load_avg = {
 
 local rates = read_net_rates()
 local ifaces = {}
-local router_ip = "192.168.20.100"
+local router_ip = "192.168.1.1"
 
 for _, iface in ipairs(net_dump.interface or {}) do
 	if iface.interface ~= "loopback" then

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-TARGET="${1:-admin@192.168.20.100}"
+TARGET="${1:-admin@192.168.1.1}"
 SSH_OPTS="-o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa"
 SCP_OPTS="-O -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"

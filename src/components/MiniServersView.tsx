@@ -59,7 +59,7 @@ interface ServerFormState {
 const EMPTY_FORM: ServerFormState = {
   name: '',
   hostname: '',
-  ip: '192.168.20.',
+  ip: '',
   model: 'Amlogic S905X HG680P',
   os: 'Armbian 24.8 Bookworm',
   role: 'Docker & Homelab Services',
@@ -234,8 +234,9 @@ export const MiniServersView: React.FC<MiniServersViewProps> = ({
     window.location.hostname !== 'localhost' &&
     window.location.hostname !== '127.0.0.1'
       ? window.location.origin
-      : 'http://192.168.20.100:8088'
-  const agentCommand = `curl -fsSL ${agentOrigin}/dashboard/agent/install-agent.sh | sudo bash`
+      : 'http://192.168.1.1:8088'
+  const agentHostPort = agentOrigin.replace(/^https?:\/\//, '')
+  const agentCommand = `curl -fsSL ${agentOrigin}/dashboard/agent/install-agent.sh | sh -s -- ${agentHostPort}`
 
   return (
     <div className="space-y-5">
@@ -798,7 +799,7 @@ export const MiniServersView: React.FC<MiniServersViewProps> = ({
                   required
                   value={form.ip}
                   onChange={(e) => setForm({ ...form, ip: e.target.value })}
-                  placeholder="192.168.20.115"
+                  placeholder="192.168.1.101"
                   className="font-mono-tabular mt-1 w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs outline-none focus:border-sky-400 dark:border-white/10 dark:bg-white/[0.06]"
                 />
               </label>

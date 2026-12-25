@@ -70,7 +70,7 @@ const SECTION_META: Record<NavSection, { title: string; subtitle: string }> = {
   },
   settings: {
     title: 'Connection & Deployment',
-    subtitle: 'Configure 192.168.20.100:8088 API, quick apps, and LuCI installation',
+    subtitle: 'Configure router API, quick apps, alerts, and backup',
   },
 }
 

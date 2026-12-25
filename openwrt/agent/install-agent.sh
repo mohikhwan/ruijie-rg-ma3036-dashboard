@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-ROUTER_HOST="${1:-192.168.20.100:8088}"
+ROUTER_HOST="${1:-192.168.1.1:8088}"
 AGENT_PORT="${ARMLOGIN_AGENT_PORT:-9109}"
 BASE_URL="http://${ROUTER_HOST}/dashboard/agent"
 
