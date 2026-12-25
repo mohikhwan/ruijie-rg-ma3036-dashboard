@@ -30,3 +30,6 @@ Run on any LAN Armbian/Linux mini server to stream live CPU, RAM, SoC Temp, Disk
 ```bash
 curl -fsSL http://192.168.20.100:8088/dashboard/agent/install-agent.sh | sudo bash
 ```
+
+## Commit Message Convention
+This repository enforces **[Conventional Commits v1.0.0](https://www.conventionalcommits.org/)** via `.githooks/commit-msg` and `.gitmessage`. See [CONTRIBUTING.md](CONTRIBUTING.md) for rules and setup.
