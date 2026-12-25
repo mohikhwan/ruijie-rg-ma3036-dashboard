@@ -237,6 +237,17 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   {isp.asn}
                 </span>
               )}
+              {snapshot.ispHealth && (
+                <span
+                  className={`font-mono-tabular rounded-xl px-2.5 py-1 text-[11px] font-semibold ${
+                    snapshot.ispHealth.packetLossPercent === 0
+                      ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-rose-500/12 text-rose-700 dark:text-rose-300'
+                  }`}
+                >
+                  Loss {snapshot.ispHealth.packetLossPercent}% · Jitter {snapshot.ispHealth.avgJitterMs}ms
+                </span>
+              )}
               {wan && (
                 <span className="font-mono-tabular rounded-xl bg-slate-900/[0.04] px-2.5 py-1 text-[11px] text-slate-500 dark:bg-white/[0.06] dark:text-slate-400">
                   {wan.device} · {wan.protocol}

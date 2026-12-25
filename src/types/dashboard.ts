@@ -9,6 +9,41 @@ export interface IspInfo {
   latencyMs: number
 }
 
+export interface IspTargetProbe {
+  id: string
+  label: string
+  host: string
+  avgMs: number
+  minMs: number
+  maxMs: number
+  jitterMs: number
+  lossPercent: number
+  status: 'healthy' | 'degraded' | 'down'
+}
+
+export interface IspHistoryPoint {
+  time: string
+  avgMs: number
+  lossPercent: number
+}
+
+export interface WanEventEntry {
+  time: string
+  event: 'up' | 'down' | 'ip_changed'
+  detail: string
+}
+
+export interface IspHealthInfo {
+  overallStatus: 'healthy' | 'degraded' | 'down'
+  avgLatencyMs: number
+  avgJitterMs: number
+  packetLossPercent: number
+  checkedAt: string
+  targets: IspTargetProbe[]
+  history: IspHistoryPoint[]
+  wanEvents: WanEventEntry[]
+}
+
 export interface ThermalZone {
   id: string
   label: string
@@ -191,6 +226,7 @@ export interface DashboardSnapshot {
   source: 'live' | 'fallback'
   fetchedAt: string
   isp: IspInfo
+  ispHealth?: IspHealthInfo
   system: RouterSystemInfo
   memory: MemoryInfo
   storage: StorageMount[]

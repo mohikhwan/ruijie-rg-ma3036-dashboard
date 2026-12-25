@@ -15,6 +15,11 @@ local KNOWN_DEVICES_FILE = "/etc/dashboard/known-devices.json"
 local ALERT_MONITOR_BIN = "/usr/sbin/dashboard-alert-monitor"
 local CRONTAB_FILE = "/etc/crontabs/root"
 local ISP_CACHE_FILE = "/tmp/dashboard-isp.json"
+local ISP_HEALTH_CACHE = "/tmp/dashboard-isp-health.json"
+local ISP_HISTORY_FILE = "/tmp/dashboard-isp-history.json"
+local WAN_STATE_FILE = "/tmp/dashboard-wan-state.json"
+local WAN_EVENTS_FILE = "/etc/dashboard/wan-events.json"
+local ISP_HEALTH_TTL = 30
 local NET_STATE_FILE = "/tmp/dashboard-net.json"
 local CPU_STATE_FILE = "/tmp/dashboard-cpu.json"
 local PROC_CPU_STATE_FILE = "/tmp/dashboard-proc-cpu.json"
@@ -66,7 +71,7 @@ local function run_cmd(cmd)
 	return trim(out)
 end
 
-local ARRAY_KEYS = { "storage", "interfaces", "clients", "processes", "logs", "servers", "cameras", "services", "tags", "thermalZones" }
+local ARRAY_KEYS = { "storage", "interfaces", "clients", "processes", "logs", "servers", "cameras", "services", "tags", "thermalZones", "targets", "history", "wanEvents" }
 
 local function fix_empty_arrays(encoded)
 	for _, k in ipairs(ARRAY_KEYS) do
@@ -400,6 +405,169 @@ local function read_isp()
 
 	write_file(ISP_CACHE_FILE, cjson.encode(info))
 	return info
+end
+
+local function update_wan_events(net_dump)
+	local wan_up = false
+	local wan_ip = ""
+	local wan_gw = nil
+
+	for _, iface in ipairs(net_dump.interface or {}) do
+		if iface.interface == "wan" then
+			wan_up = (iface.up == true)
+			local ips = iface["ipv4-address"]
+			if type(ips) == "table" and #ips > 0 and ips[1].address then
+				wan_ip = tostring(ips[1].address)
+			end
+			for _, rt in ipairs(iface.route or {}) do
+				if rt.target == "0.0.0.0" and tonumber(rt.mask) == 0 and rt.nexthop then
+					wan_gw = tostring(rt.nexthop)
+					break
+				end
+			end
+			break
+		end
+	end
+
+	local prev = read_json(WAN_STATE_FILE)
+	local events = read_json(WAN_EVENTS_FILE)
+	if type(events) ~= "table" then events = {} end
+
+	local changed = false
+	local now_str = run_cmd('date "+%Y-%m-%d %H:%M:%S"')
+	if not prev then
+		write_file(WAN_STATE_FILE, cjson.encode({ up = wan_up, ip = wan_ip }))
+		if #events == 0 then
+			events[1] = {
+				time = now_str,
+				event = wan_up and "up" or "down",
+				detail = wan_up and ("WAN active" .. (wan_ip ~= "" and (" (" .. wan_ip .. ")") or "")) or "WAN interface down",
+			}
+			os.execute("mkdir -p /etc/dashboard")
+			write_file(WAN_EVENTS_FILE, cjson.encode(events))
+		end
+	elseif prev.up ~= wan_up then
+		changed = true
+		table.insert(events, 1, {
+			time = now_str,
+			event = wan_up and "up" or "down",
+			detail = wan_up and ("WAN reconnected" .. (wan_ip ~= "" and (" (" .. wan_ip .. ")") or "")) or "WAN link disconnected",
+		})
+	elseif wan_up and wan_ip ~= "" and prev.ip and prev.ip ~= "" and prev.ip ~= wan_ip then
+		changed = true
+		table.insert(events, 1, {
+			time = now_str,
+			event = "ip_changed",
+			detail = "WAN IP changed: " .. tostring(prev.ip) .. " -> " .. wan_ip,
+		})
+	end
+
+	if changed then
+		while #events > 15 do table.remove(events) end
+		write_file(WAN_STATE_FILE, cjson.encode({ up = wan_up, ip = wan_ip }))
+		os.execute("mkdir -p /etc/dashboard")
+		write_file(WAN_EVENTS_FILE, cjson.encode(events))
+	end
+
+	return wan_up, wan_gw, events
+end
+
+local function probe_isp_health(net_dump, force)
+	local wan_up, wan_gw, wan_events = update_wan_events(net_dump)
+	local now = os.time()
+	local mtime = file_mtime(ISP_HEALTH_CACHE)
+	if not force and mtime and (now - mtime) < ISP_HEALTH_TTL then
+		local cached = read_json(ISP_HEALTH_CACHE)
+		if cached and type(cached.targets) == "table" then
+			cached.wanEvents = wan_events
+			return cached
+		end
+	end
+
+	local targets = {
+		{ id = "cloudflare", label = "Cloudflare DNS", host = "1.1.1.1" },
+		{ id = "google", label = "Google DNS", host = "8.8.8.8" },
+	}
+	if wan_gw and wan_gw:match("^[0-9%.]+$") then
+		targets[3] = { id = "gateway", label = "ISP Gateway", host = wan_gw }
+	else
+		targets[3] = { id = "quad9", label = "Quad9 DNS", host = "9.9.9.9" }
+	end
+
+	local tag = tostring(now) .. "_" .. tostring(math.random(1000, 9999))
+	local prefix = "/tmp/dash_isp_" .. tag .. "_"
+	local cmds = {}
+	for i, t in ipairs(targets) do
+		cmds[#cmds + 1] = string.format("(ping -c 2 -W 1 %s > %s%d.out 2>/dev/null) &", t.host, prefix, i)
+	end
+	os.execute(table.concat(cmds, " ") .. " wait")
+
+	local results = {}
+	local sum_avg, sum_jitter, sum_loss, alive_count = 0, 0, 0, 0
+
+	for i, t in ipairs(targets) do
+		local raw = read_file(prefix .. i .. ".out") or ""
+		os.remove(prefix .. i .. ".out")
+		local loss = tonumber(raw:match("(%d+)%%%s+packet loss")) or 100
+		local min_s, avg_s, max_s = raw:match("round%-trip min/avg/max = ([0-9%.]+)/([0-9%.]+)/([0-9%.]+)")
+		local min_ms = tonumber(min_s) or 0
+		local avg_ms = tonumber(avg_s) or 0
+		local max_ms = tonumber(max_s) or 0
+		local jitter_ms = max_ms >= min_ms and (max_ms - min_ms) or 0
+
+		local status = "down"
+		if loss < 100 and avg_ms > 0 then
+			status = (loss == 0 and avg_ms < 85) and "healthy" or "degraded"
+			sum_avg = sum_avg + avg_ms
+			sum_jitter = sum_jitter + jitter_ms
+			alive_count = alive_count + 1
+		end
+		sum_loss = sum_loss + loss
+
+		results[#results + 1] = {
+			id = t.id,
+			label = t.label,
+			host = t.host,
+			avgMs = tonumber(string.format("%.1f", avg_ms)),
+			minMs = tonumber(string.format("%.1f", min_ms)),
+			maxMs = tonumber(string.format("%.1f", max_ms)),
+			jitterMs = tonumber(string.format("%.1f", jitter_ms)),
+			lossPercent = loss,
+			status = status,
+		}
+	end
+
+	local avg_lat = alive_count > 0 and tonumber(string.format("%.1f", sum_avg / alive_count)) or 0
+	local avg_jit = alive_count > 0 and tonumber(string.format("%.1f", sum_jitter / alive_count)) or 0
+	local avg_loss = round_int(sum_loss / #results)
+
+	local overall = "down"
+	if wan_up and alive_count > 0 then
+		overall = (avg_loss == 0 and avg_lat < 85) and "healthy" or "degraded"
+	end
+
+	local history = read_json(ISP_HISTORY_FILE)
+	if type(history) ~= "table" then history = {} end
+	history[#history + 1] = {
+		time = run_cmd('date "+%H:%M:%S"'),
+		avgMs = avg_lat,
+		lossPercent = avg_loss,
+	}
+	while #history > 24 do table.remove(history, 1) end
+	write_file(ISP_HISTORY_FILE, fix_empty_arrays(cjson.encode(history)))
+
+	local health = {
+		overallStatus = overall,
+		avgLatencyMs = avg_lat,
+		avgJitterMs = avg_jit,
+		packetLossPercent = avg_loss,
+		checkedAt = run_cmd('date "+%H:%M:%S"'),
+		targets = results,
+		history = history,
+		wanEvents = wan_events,
+	}
+	write_file(ISP_HEALTH_CACHE, fix_empty_arrays(cjson.encode(health)))
+	return health
 end
 
 local function read_net_rates()
@@ -1291,6 +1459,7 @@ local release = sys_board.release or {}
 local payload = {
 	source = "live",
 	isp = read_isp(),
+	ispHealth = probe_isp_health(net_dump, force_probe),
 	system = {
 		hostname = sys_board.hostname or "OpenWrt",
 		model = model_name,
