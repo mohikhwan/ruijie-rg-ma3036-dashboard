@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-ArmLogin Mini Server Telemetry Agent (Zero External Dependencies)
-Runs on Armbian / Debian / Ubuntu Amlogic STBs (HG680P, B860H, X96 Max+, etc.)
+Mini Server Telemetry Agent (Zero External Dependencies)
+Runs on Linux / Armbian / Debian / Ubuntu / OpenWrt mini servers & SBCs.
 Exposes GET /metrics JSON on port 9109 for Ruijie RG-MA3036 OpenWrt Dashboard.
 """
 

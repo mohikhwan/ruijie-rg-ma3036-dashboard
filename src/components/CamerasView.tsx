@@ -786,7 +786,7 @@ export const CamerasView: React.FC<CamerasViewProps> = ({
                   required
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="e.g. Kamera Teras"
+                  placeholder="e.g. Front Gate Cam"
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs outline-none focus:border-sky-400 dark:border-white/10 dark:bg-white/[0.06]"
                 />
               </label>
@@ -796,7 +796,7 @@ export const CamerasView: React.FC<CamerasViewProps> = ({
                 <input
                   value={form.location}
                   onChange={(e) => setForm({ ...form, location: e.target.value })}
-                  placeholder="e.g. Atap / Teras / Garasi"
+                  placeholder="e.g. Front Yard / Garage / Hallway"
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs outline-none focus:border-sky-400 dark:border-white/10 dark:bg-white/[0.06]"
                 />
               </label>
@@ -832,7 +832,7 @@ export const CamerasView: React.FC<CamerasViewProps> = ({
                 <input
                   value={form.brand}
                   onChange={(e) => setForm({ ...form, brand: e.target.value })}
-                  placeholder="O-KAM / Tapo / Hikvision / Dahua"
+                  placeholder="e.g. Tapo / Hikvision / Dahua / Ezviz"
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs outline-none focus:border-sky-400 dark:border-white/10 dark:bg-white/[0.06]"
                 />
               </label>

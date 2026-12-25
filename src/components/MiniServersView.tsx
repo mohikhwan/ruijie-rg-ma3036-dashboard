@@ -60,15 +60,15 @@ const EMPTY_FORM: ServerFormState = {
   name: '',
   hostname: '',
   ip: '',
-  model: 'Amlogic S905X HG680P',
-  os: 'Armbian 24.8 Bookworm',
-  role: 'Docker & Homelab Services',
+  model: '',
+  os: '',
+  role: '',
   probeMode: 'agent',
   agentPort: 9109,
   sshUser: 'root',
   sshPort: 22,
-  servicesRaw: 'CasaOS:80, Portainer:9000',
-  tagsRaw: 'armbian, s905x',
+  servicesRaw: '',
+  tagsRaw: '',
   notes: '',
 }
 
@@ -809,7 +809,7 @@ export const MiniServersView: React.FC<MiniServersViewProps> = ({
                 <input
                   value={form.model}
                   onChange={(e) => setForm({ ...form, model: e.target.value })}
-                  placeholder="Amlogic S905X HG680P"
+                  placeholder="e.g. Mini PC / Raspberry Pi / ARM64 SBC"
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs outline-none focus:border-sky-400 dark:border-white/10 dark:bg-white/[0.06]"
                 />
               </label>
@@ -819,7 +819,7 @@ export const MiniServersView: React.FC<MiniServersViewProps> = ({
                 <input
                   value={form.os}
                   onChange={(e) => setForm({ ...form, os: e.target.value })}
-                  placeholder="Armbian 24.8 Bookworm"
+                  placeholder="e.g. Debian 12 / Ubuntu / Armbian"
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs outline-none focus:border-sky-400 dark:border-white/10 dark:bg-white/[0.06]"
                 />
               </label>
