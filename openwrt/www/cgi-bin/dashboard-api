@@ -706,7 +706,9 @@ local function read_clients()
 		end
 	end
 
-	-- Enrich with Ruijie /etc/.laninfos.json (WiFi band, SSID, RSSI, LAN port, real active state)
+	-- Enrich with Ruijie /etc/.laninfos.json (WiFi band, SSID, RSSI, LAN port, real active state, uptime)
+	local up_raw = read_file("/proc/uptime") or "0"
+	local router_up = tonumber(up_raw:match("^([0-9%.]+)")) or 0
 	local laninfos = read_json("/etc/.laninfos.json")
 	if type(laninfos) == "table" then
 		for _, item in ipairs(laninfos) do
@@ -722,6 +724,16 @@ local function read_clients()
 				local rssi = is_wifi and tonumber(item.rssi) or nil
 				local port = (not is_wifi) and tonumber(item.port) or nil
 				local item_host = (item.hostname and item.hostname ~= "") and tostring(item.hostname) or nil
+				local act_up = tonumber(item.actuptime)
+				local inact_ts = tonumber(item.inactivetime)
+				local conn_uptime = nil
+				local inact_sec = nil
+				if is_active and act_up and act_up > 0 and router_up >= act_up then
+					conn_uptime = math.floor(router_up - act_up)
+				elseif (not is_active) and inact_ts and inact_ts > 0 and now >= inact_ts then
+					conn_uptime = 0
+					inact_sec = math.floor(now - inact_ts)
+				end
 
 				if existing then
 					existing.active = is_active
@@ -731,6 +743,8 @@ local function read_clients()
 					if rssi then existing.rssi = rssi end
 					if port then existing.port = port end
 					if link_mbps then existing.linkSpeedMbps = link_mbps end
+					if conn_uptime ~= nil then existing.uptimeSeconds = conn_uptime end
+					if inact_sec ~= nil then existing.inactiveSeconds = inact_sec end
 					if existing.hostname == existing.ip and item_host then
 						existing.hostname = item_host
 					end
@@ -748,6 +762,8 @@ local function read_clients()
 						rssi = rssi,
 						port = port,
 						linkSpeedMbps = link_mbps,
+						uptimeSeconds = conn_uptime,
+						inactiveSeconds = inact_sec,
 					}
 					order[#order + 1] = key
 				end

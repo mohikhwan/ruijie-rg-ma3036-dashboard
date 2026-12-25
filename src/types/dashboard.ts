@@ -114,6 +114,8 @@ export interface DhcpClient {
   rssi?: number
   port?: number
   linkSpeedMbps?: number
+  uptimeSeconds?: number
+  inactiveSeconds?: number
   rxKbps?: number
   txKbps?: number
 }

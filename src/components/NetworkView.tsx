@@ -88,6 +88,7 @@ export const NetworkView: React.FC<NetworkViewProps> = ({
 
   const activeCount = clients.filter((c) => c.active).length
   const untrustedCount = clients.filter((c) => c.trusted === false).length
+  const wanIface = interfaces.find((i) => i.id === 'wan')
 
   return (
     <div className="space-y-5">
@@ -99,7 +100,15 @@ export const NetworkView: React.FC<NetworkViewProps> = ({
               Real-Time WAN Traffic
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Live ingress &amp; egress rate across primary gateway uplink
+              Router Up <span className="font-mono-tabular font-medium text-slate-700 dark:text-slate-200">{formatShortUptime(snapshot.system.uptimeSeconds)}</span>
+              {wanIface && (
+                <>
+                  {' '}· WAN Up{' '}
+                  <span className="font-mono-tabular font-medium text-slate-700 dark:text-slate-200">
+                    {formatShortUptime(wanIface.uptimeSeconds)}
+                  </span>
+                </>
+              )}
             </p>
           </div>
           <div className="flex items-center gap-4 text-xs">
@@ -435,6 +444,7 @@ export const NetworkView: React.FC<NetworkViewProps> = ({
                 <th className="pb-3 font-semibold">IPv4 / MAC</th>
                 <th className="pb-3 font-semibold">Connection</th>
                 <th className="pb-3 font-semibold">Signal / Link</th>
+                <th className="pb-3 font-semibold">Uptime</th>
                 <th className="pb-3 font-semibold">Lease</th>
                 <th className="pb-3 text-right font-semibold">Status</th>
               </tr>
@@ -512,6 +522,19 @@ export const NetworkView: React.FC<NetworkViewProps> = ({
                       ) : client.linkSpeedMbps ? (
                         <span className="font-semibold text-slate-700 dark:text-slate-200">
                           {client.linkSpeedMbps} Mbps
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+                    <td className="font-mono-tabular py-3 pr-4">
+                      {client.active && client.uptimeSeconds !== undefined && client.uptimeSeconds > 0 ? (
+                        <span className="font-medium text-slate-700 dark:text-slate-200">
+                          {formatShortUptime(client.uptimeSeconds)}
+                        </span>
+                      ) : !client.active && client.inactiveSeconds !== undefined && client.inactiveSeconds > 0 ? (
+                        <span className="text-[11px] text-slate-400">
+                          Idle {formatShortUptime(client.inactiveSeconds)}
                         </span>
                       ) : (
                         <span className="text-slate-400">—</span>
