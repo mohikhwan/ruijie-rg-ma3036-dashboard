@@ -451,8 +451,24 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <span className="font-mono-tabular text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">
               {system.temperatureC}°C
             </span>
-            <span className="text-[11px] text-slate-400">thermal_zone0</span>
+            <span className="text-[11px] text-slate-400">
+              {system.thermalZones && system.thermalZones.length > 1
+                ? `${system.thermalZones.length} sensors`
+                : 'thermal_zone0'}
+            </span>
           </div>
+          {system.thermalZones && system.thermalZones.length > 1 && (
+            <div className="mt-2 flex flex-wrap gap-1">
+              {system.thermalZones.map((z) => (
+                <span
+                  key={z.id}
+                  className="rounded-lg bg-slate-900/[0.04] px-1.5 py-0.5 font-mono-tabular text-[10px] font-medium text-slate-600 dark:bg-white/[0.06] dark:text-slate-300"
+                >
+                  {z.label} {z.tempC}°
+                </span>
+              ))}
+            </div>
+          )}
           <div className="mt-3">
             <Sparkline
               values={tempSeries}

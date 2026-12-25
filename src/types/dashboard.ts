@@ -9,6 +9,12 @@ export interface IspInfo {
   latencyMs: number
 }
 
+export interface ThermalZone {
+  id: string
+  label: string
+  tempC: number
+}
+
 export interface RouterSystemInfo {
   hostname: string
   model: string
@@ -18,6 +24,7 @@ export interface RouterSystemInfo {
   localTime: string
   uptimeSeconds: number
   temperatureC: number
+  thermalZones?: ThermalZone[]
   cpuUsagePercent: number
   cpuCores: number
   loadAverage: [number, number, number]

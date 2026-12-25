@@ -94,14 +94,15 @@ export const App: React.FC = () => {
     setTimeout(() => setToast((curr) => (curr === message ? null : curr)), 3200)
   }, [])
 
-  const pollNow = useCallback(async () => {
+  const pollNow = useCallback(async (forceRefresh = false) => {
     setIsRefreshing(true)
     const versionBefore = serverMutationVersionRef.current
     const camVersionBefore = cameraMutationVersionRef.current
     const { snapshot: next, liveError: err, unauthorized } = await fetchDashboardSnapshot(
       settingsRef.current,
       serversRef.current,
-      camerasRef.current
+      camerasRef.current,
+      forceRefresh
     )
 
     if (unauthorized) {
@@ -183,11 +184,24 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (authState !== 'authenticated') return
-    void pollNow()
+    void pollNow(false)
     const timer = setInterval(() => {
-      void pollNow()
+      if (document.visibilityState === 'visible') {
+        void pollNow(false)
+      }
     }, Math.max(1500, settings.pollIntervalMs))
-    return () => clearInterval(timer)
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void pollNow(false)
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
   }, [authState, pollNow, settings.pollIntervalMs, settings.routerUrl])
 
   const handleLogin = async (username: string, password: string) => {
@@ -372,7 +386,7 @@ export const App: React.FC = () => {
             onSearchChange={setSearchQuery}
             darkMode={darkMode}
             onToggleDark={() => setDarkMode((d) => !d)}
-            onRefresh={() => void pollNow()}
+            onRefresh={() => void pollNow(true)}
             isRefreshing={isRefreshing}
             source={snapshot.source}
             onOpenMobileMenu={() => setMobileOpen(true)}

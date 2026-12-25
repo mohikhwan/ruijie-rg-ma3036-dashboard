@@ -13,6 +13,9 @@ local CAMERAS_FILE = "/etc/dashboard/cameras.json"
 local ISP_CACHE_FILE = "/tmp/dashboard-isp.json"
 local NET_STATE_FILE = "/tmp/dashboard-net.json"
 local CPU_STATE_FILE = "/tmp/dashboard-cpu.json"
+local PROC_CPU_STATE_FILE = "/tmp/dashboard-proc-cpu.json"
+local PROBE_CACHE_FILE = "/tmp/dashboard-probes-cache.json"
+local PROBE_CACHE_TTL = 8
 local SESSION_DIR = "/tmp/dashboard-sessions"
 local AUTH_FAIL_FILE = "/tmp/dashboard-auth-fail.json"
 local SESSION_TTL = 86400
@@ -59,7 +62,7 @@ local function run_cmd(cmd)
 	return trim(out)
 end
 
-local ARRAY_KEYS = { "storage", "interfaces", "clients", "processes", "logs", "servers", "cameras", "services", "tags" }
+local ARRAY_KEYS = { "storage", "interfaces", "clients", "processes", "logs", "servers", "cameras", "services", "tags", "thermalZones" }
 
 local function fix_empty_arrays(encoded)
 	for _, k in ipairs(ARRAY_KEYS) do
@@ -287,6 +290,24 @@ local function read_temp_c()
 	return 0
 end
 
+local function read_thermal_zones()
+	local zones = {}
+	local labels = { [0] = "Z0", [1] = "Z1", [2] = "Z2", [3] = "Z3" }
+	for i = 0, 3 do
+		local raw = trim(read_file("/sys/class/thermal/thermal_zone" .. i .. "/temp") or "")
+		local n = tonumber(raw)
+		if n and n > 0 then
+			local temp_c = n > 1000 and round_int(n / 1000.0) or round_int(n)
+			zones[#zones + 1] = {
+				id = "zone" .. i,
+				label = labels[i] or ("Z" .. i),
+				tempC = temp_c,
+			}
+		end
+	end
+	return zones
+end
+
 local function read_memory(sys_info)
 	local raw = read_file("/proc/meminfo") or ""
 	local total_kb = tonumber(raw:match("MemTotal:%s*(%d+)"))
@@ -483,28 +504,80 @@ local function parse_vsz_mb(vsz)
 	return tonumber(string.format("%.1f", num / 1024.0))
 end
 
-local function read_processes()
+local function read_proc_jiffies(pid)
+	local stat_raw = read_file("/proc/" .. tostring(pid) .. "/stat")
+	if not stat_raw then return nil end
+	local after_comm = stat_raw:match("%)%s+(.+)$")
+	if not after_comm then return nil end
+	local idx = 0
+	local utime, stime = 0, 0
+	for tok in after_comm:gmatch("%S+") do
+		idx = idx + 1
+		-- after comm: field 1=state(3), 12=utime(14), 13=stime(15)
+		if idx == 12 then utime = tonumber(tok) or 0
+		elseif idx == 13 then stime = tonumber(tok) or 0; break
+		end
+	end
+	return utime + stime
+end
+
+local function read_total_jiffies()
+	local raw = read_file("/proc/stat") or ""
+	local first = raw:match("^([^\n]+)") or ""
+	local sum = 0
+	for n in first:gmatch("%d+") do
+		sum = sum + (tonumber(n) or 0)
+	end
+	return sum
+end
+
+local function read_processes(cpu_cores)
 	local out = run_cmd("ps 2>/dev/null")
+	local prev = read_json(PROC_CPU_STATE_FILE) or {}
+	local prev_total = tonumber(prev.total) or 0
+	local prev_procs = type(prev.procs) == "table" and prev.procs or {}
+	local curr_total = read_total_jiffies()
+	local dt = curr_total - prev_total
+	local curr_procs = {}
 	local all = {}
 	local first = true
+
 	for line in out:gmatch("[^\n]+") do
 		if first then
 			first = false
 		else
 			local pid_s, user, vsz, state, cmd = line:match("^%s*(%d+)%s+(%S+)%s+(%S+)%s+(%S+)%s+(.+)$")
 			if pid_s and cmd and cmd:sub(1, 1) ~= "[" then
+				local pid_num = tonumber(pid_s)
+				local jiff = read_proc_jiffies(pid_num)
+				local cpu_pct = 0
+				if jiff then
+					curr_procs[pid_s] = jiff
+					local pj = tonumber(prev_procs[pid_s])
+					if dt > 0 and pj and jiff >= pj then
+						cpu_pct = ((jiff - pj) * 100.0 * (cpu_cores or 2)) / dt
+						if cpu_pct > 100 then cpu_pct = 100 end
+						cpu_pct = tonumber(string.format("%.1f", cpu_pct))
+					end
+				end
 				all[#all + 1] = {
-					pid = tonumber(pid_s),
+					pid = pid_num,
 					user = user,
 					command = trim(cmd),
-					cpuPercent = 0,
+					cpuPercent = cpu_pct,
 					memMb = parse_vsz_mb(vsz),
 					state = state,
 				}
 			end
 		end
 	end
-	table.sort(all, function(a, b) return a.memMb > b.memMb end)
+
+	write_file(PROC_CPU_STATE_FILE, cjson.encode({ total = curr_total, procs = curr_procs }))
+
+	table.sort(all, function(a, b)
+		if a.cpuPercent ~= b.cpuPercent then return a.cpuPercent > b.cpuPercent end
+		return a.memMb > b.memMb
+	end)
 	local top = {}
 	for i = 1, math.min(12, #all) do
 		top[i] = all[i]
@@ -789,6 +862,7 @@ if action == "save_servers" then
 	end
 	os.execute("mkdir -p /etc/dashboard")
 	write_file(SERVERS_FILE, fix_empty_arrays(body))
+	os.remove(PROBE_CACHE_FILE)
 	send_json({ ok = true, count = #parsed })
 	os.exit(0)
 end
@@ -803,6 +877,7 @@ if action == "save_cameras" then
 	end
 	os.execute("mkdir -p /etc/dashboard")
 	write_file(CAMERAS_FILE, fix_empty_arrays(body))
+	os.remove(PROBE_CACHE_FILE)
 	send_json({ ok = true, count = #parsed })
 	os.exit(0)
 end
@@ -859,9 +934,27 @@ end
 local ct_active = tonumber(trim(read_file("/proc/sys/net/netfilter/nf_conntrack_count") or "0")) or 0
 local ct_max = tonumber(trim(read_file("/proc/sys/net/netfilter/nf_conntrack_max") or "16384")) or 16384
 local saved_servers = read_json(SERVERS_FILE) or {}
-local probed_servers = probe_servers_parallel(saved_servers)
 local saved_cameras = read_json(CAMERAS_FILE) or {}
-local probed_cameras = probe_cameras_parallel(saved_cameras)
+local force_probe = (q.force == "1")
+local probed_servers, probed_cameras
+local probe_mtime = file_mtime(PROBE_CACHE_FILE)
+if not force_probe and probe_mtime and (os.time() - probe_mtime) < PROBE_CACHE_TTL then
+	local cached_probes = read_json(PROBE_CACHE_FILE)
+	if cached_probes and type(cached_probes.servers) == "table" and type(cached_probes.cameras) == "table" then
+		probed_servers = cached_probes.servers
+		probed_cameras = cached_probes.cameras
+	end
+end
+if not probed_servers or not probed_cameras then
+	probed_servers = probe_servers_parallel(saved_servers)
+	probed_cameras = probe_cameras_parallel(saved_cameras)
+	write_file(PROBE_CACHE_FILE, fix_empty_arrays(cjson.encode({
+		servers = probed_servers,
+		cameras = probed_cameras,
+	})))
+end
+
+local cpu_cores = read_cpu_cores()
 
 local model_name = sys_board.model or "Ruijie RG-MA3036"
 if model_name:find("IPQ5018") and read_file("/etc/config/rg_firewall") then
@@ -882,8 +975,9 @@ local payload = {
 		localTime = run_cmd('date "+%Y-%m-%d %H:%M:%S"'),
 		uptimeSeconds = sys_info.uptime or 0,
 		temperatureC = read_temp_c(),
+		thermalZones = read_thermal_zones(),
 		cpuUsagePercent = read_cpu_percent(),
-		cpuCores = read_cpu_cores(),
+		cpuCores = cpu_cores,
 		loadAverage = load_avg,
 		routerIp = router_ip,
 	},
@@ -891,7 +985,7 @@ local payload = {
 	storage = read_storage(),
 	interfaces = ifaces,
 	clients = read_clients(),
-	processes = read_processes(),
+	processes = read_processes(cpu_cores),
 	logs = read_logs(),
 	conntrack = {
 		active = ct_active,

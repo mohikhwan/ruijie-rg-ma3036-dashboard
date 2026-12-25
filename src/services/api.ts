@@ -233,12 +233,14 @@ export async function logoutFromRouter(settings: DashboardSettings): Promise<voi
 export async function fetchDashboardSnapshot(
   settings: DashboardSettings,
   localServers: ArmMiniServer[],
-  localCameras: IpCamera[] = []
+  localCameras: IpCamera[] = [],
+  forceRefresh = false
 ): Promise<{ snapshot: DashboardSnapshot; liveError?: string; unauthorized?: boolean }> {
   const base = getApiBase(settings)
 
   try {
-    const res = await fetchWithTimeout(`${base}?action=overview`, {
+    const query = forceRefresh ? 'action=overview&force=1' : 'action=overview'
+    const res = await fetchWithTimeout(`${base}?${query}`, {
       headers: { Accept: 'application/json' },
     })
 
