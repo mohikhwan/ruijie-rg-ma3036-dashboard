@@ -53,6 +53,7 @@ const SettingsView = lazy(() =>
 )
 
 const THEME_STORAGE_KEY = 'ruijie_dashboard_theme_v1'
+const SIDEBAR_COLLAPSED_KEY = 'ruijie_dashboard_sidebar_collapsed_v1'
 const MAX_HISTORY = 24
 
 export const App: React.FC = () => {
@@ -87,6 +88,26 @@ export const App: React.FC = () => {
       return false
     }
   })
+
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
+
+  const handleToggleSidebarCollapse = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? '1' : '0')
+      } catch {
+        // Ignore storage errors
+      }
+      return next
+    })
+  }, [])
 
   const serversRef = useRef(servers)
   serversRef.current = servers
@@ -460,12 +481,18 @@ export const App: React.FC = () => {
         source={snapshot.source}
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={handleToggleSidebarCollapse}
         routerUrl={settings.routerUrl}
         username={authUser}
         onLogout={() => void handleLogout()}
       />
 
-      <main className="min-h-screen px-3 pt-3 pb-10 sm:px-5 lg:pl-[288px] lg:pr-6 lg:pt-4">
+      <main
+        className={`min-h-screen px-3 pt-3 pb-10 transition-[padding] duration-200 ease-out sm:px-5 lg:pr-6 lg:pt-4 ${
+          sidebarCollapsed ? 'lg:pl-[108px]' : 'lg:pl-[288px]'
+        }`}
+      >
         <div className="mx-auto max-w-[1440px]">
           <TopBar
             section={section}
