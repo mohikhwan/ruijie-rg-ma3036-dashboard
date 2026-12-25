@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import type { CameraProtocol, IpCamera } from '../types/dashboard'
 import { CameraCard, buildCameraWebUrl, buildRtspUrl } from './CameraCard'
+import { useSortableGrid } from '../hooks/useSortableGrid'
 
 interface CamerasViewProps {
   cameras: IpCamera[]
@@ -31,7 +32,7 @@ interface CamerasViewProps {
   onSelectCamera: (camera: IpCamera | null) => void
   onSaveCamera: (camera: IpCamera) => Promise<void>
   onDeleteCamera: (id: string) => Promise<void>
-  onReorderCameras: (fromId: string, toId: string) => void
+  onReorderCameras: (orderedIds: string[]) => void
   onPingCamera: (camera: IpCamera) => Promise<{ reachable: boolean; latencyMs: number; message: string }>
   searchQuery: string
 }
@@ -104,8 +105,6 @@ export const CamerasView: React.FC<CamerasViewProps> = ({
   const [pingingId, setPingingId] = useState<string | null>(null)
   const [snapshotNonce, setSnapshotNonce] = useState(0)
   const [previewError, setPreviewError] = useState(false)
-  const [draggedId, setDraggedId] = useState<string | null>(null)
-  const [dragOverId, setDragOverId] = useState<string | null>(null)
 
   const onlineList = cameras.filter((c) => c.status === 'online')
   const offlineCount = cameras.length - onlineList.length
@@ -128,6 +127,12 @@ export const CamerasView: React.FC<CamerasViewProps> = ({
       cam.model.toLowerCase().includes(q) ||
       tags.some((t) => t.toLowerCase().includes(q))
     )
+  })
+
+  const cameraSort = useSortableGrid({
+    items: filtered,
+    enabled: filtered.length > 1,
+    onCommitOrder: onReorderCameras,
   })
 
   const openAddModal = () => {
@@ -363,33 +368,19 @@ export const CamerasView: React.FC<CamerasViewProps> = ({
         </section>
       ) : viewMode === 'grid' ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {filtered.map((cam) => (
+          {cameraSort.orderedItems.map((cam) => (
             <CameraCard
               key={cam.id}
               camera={cam}
+              cardRef={cameraSort.registerRef(cam.id)}
               onSelect={onSelectCamera}
               onEdit={openEditModal}
               draggable={filtered.length > 1}
-              isDragging={draggedId === cam.id}
-              isDragOver={dragOverId === cam.id}
-              onDragStart={(id) => setDraggedId(id)}
-              onDragOver={(_, id) => {
-                if (draggedId && draggedId !== id) setDragOverId(id)
-              }}
-              onDragLeave={(id) => {
-                if (dragOverId === id) setDragOverId(null)
-              }}
-              onDrop={(targetId) => {
-                if (draggedId && draggedId !== targetId) {
-                  onReorderCameras(draggedId, targetId)
-                }
-                setDraggedId(null)
-                setDragOverId(null)
-              }}
-              onDragEnd={() => {
-                setDraggedId(null)
-                setDragOverId(null)
-              }}
+              isDragging={cameraSort.draggedId === cam.id}
+              onDragStart={cameraSort.handleDragStart}
+              onDragOver={(_, id) => cameraSort.handleDragOver(id)}
+              onDrop={() => cameraSort.handleDrop()}
+              onDragEnd={cameraSort.handleDragEnd}
             />
           ))}
         </div>
@@ -407,42 +398,29 @@ export const CamerasView: React.FC<CamerasViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/50 dark:divide-white/[0.06]">
-              {filtered.map((cam) => (
+              {cameraSort.orderedItems.map((cam) => (
                 <tr
                   key={cam.id}
+                  ref={cameraSort.registerRef(cam.id)}
                   draggable={filtered.length > 1}
                   onDragStart={(e) => {
                     e.dataTransfer.effectAllowed = 'move'
                     e.dataTransfer.setData('text/plain', cam.id)
-                    setDraggedId(cam.id)
+                    cameraSort.handleDragStart(cam.id)
                   }}
                   onDragOver={(e) => {
                     e.preventDefault()
                     e.dataTransfer.dropEffect = 'move'
-                    if (draggedId && draggedId !== cam.id) setDragOverId(cam.id)
-                  }}
-                  onDragLeave={() => {
-                    if (dragOverId === cam.id) setDragOverId(null)
+                    cameraSort.handleDragOver(cam.id)
                   }}
                   onDrop={(e) => {
                     e.preventDefault()
-                    if (draggedId && draggedId !== cam.id) {
-                      onReorderCameras(draggedId, cam.id)
-                    }
-                    setDraggedId(null)
-                    setDragOverId(null)
+                    cameraSort.handleDrop()
                   }}
-                  onDragEnd={() => {
-                    setDraggedId(null)
-                    setDragOverId(null)
-                  }}
+                  onDragEnd={cameraSort.handleDragEnd}
                   onClick={() => onSelectCamera(cam)}
-                  className={`cursor-pointer transition-colors hover:bg-slate-900/[0.025] dark:hover:bg-white/[0.03] ${
-                    draggedId === cam.id ? 'opacity-45' : ''
-                  } ${
-                    dragOverId === cam.id && draggedId !== cam.id
-                      ? 'bg-sky-50/70 dark:bg-sky-500/15'
-                      : ''
+                  className={`cursor-pointer select-none transition-colors hover:bg-slate-900/[0.025] dark:hover:bg-white/[0.03] ${
+                    cameraSort.draggedId === cam.id ? 'bg-sky-50/70 opacity-45 dark:bg-sky-500/15' : ''
                   }`}
                 >
                   <td className="py-3 pr-4">

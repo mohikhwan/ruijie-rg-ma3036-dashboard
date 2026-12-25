@@ -23,6 +23,7 @@ import {
 import type { ArmMiniServer, ServerProbeMode, ServerServiceLink } from '../types/dashboard'
 import { formatMb, formatUptime } from '../utils/format'
 import { ServerCard } from './ServerCard'
+import { useSortableGrid } from '../hooks/useSortableGrid'
 
 interface MiniServersViewProps {
   servers: ArmMiniServer[]
@@ -32,7 +33,7 @@ interface MiniServersViewProps {
   onSelectServer: (server: ArmMiniServer | null) => void
   onSaveServer: (server: ArmMiniServer) => Promise<void>
   onDeleteServer: (id: string) => Promise<void>
-  onReorderServers: (fromId: string, toId: string) => void
+  onReorderServers: (orderedIds: string[]) => void
   onPingServer: (server: ArmMiniServer) => Promise<{ reachable: boolean; latencyMs: number; message: string }>
   searchQuery: string
 }
@@ -102,8 +103,6 @@ export const MiniServersView: React.FC<MiniServersViewProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [pingOutput, setPingOutput] = useState<Record<string, string>>({})
   const [pingingId, setPingingId] = useState<string | null>(null)
-  const [draggedId, setDraggedId] = useState<string | null>(null)
-  const [dragOverId, setDragOverId] = useState<string | null>(null)
 
   const onlineList = servers.filter((s) => s.status !== 'offline')
   const totalRamUsed = servers.reduce((a, s) => a + s.memUsedMb, 0)
@@ -125,6 +124,12 @@ export const MiniServersView: React.FC<MiniServersViewProps> = ({
       (Array.isArray(s.tags) ? s.tags : []).some((t) => t.toLowerCase().includes(q)) ||
       services.some((svc) => svc.name.toLowerCase().includes(q) || String(svc.port).includes(q))
     )
+  })
+
+  const serverSort = useSortableGrid({
+    items: filtered,
+    enabled: filtered.length > 1,
+    onCommitOrder: onReorderServers,
   })
 
   const openAddModal = () => {
@@ -364,33 +369,19 @@ export const MiniServersView: React.FC<MiniServersViewProps> = ({
       {/* GRID VIEW */}
       {viewMode === 'grid' ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {filtered.map((srv) => (
+          {serverSort.orderedItems.map((srv) => (
             <ServerCard
               key={srv.id}
               server={srv}
+              cardRef={serverSort.registerRef(srv.id)}
               onSelect={onSelectServer}
               onEdit={openEditModal}
               draggable={filtered.length > 1}
-              isDragging={draggedId === srv.id}
-              isDragOver={dragOverId === srv.id}
-              onDragStart={(id) => setDraggedId(id)}
-              onDragOver={(_, id) => {
-                if (draggedId && draggedId !== id) setDragOverId(id)
-              }}
-              onDragLeave={(id) => {
-                if (dragOverId === id) setDragOverId(null)
-              }}
-              onDrop={(targetId) => {
-                if (draggedId && draggedId !== targetId) {
-                  onReorderServers(draggedId, targetId)
-                }
-                setDraggedId(null)
-                setDragOverId(null)
-              }}
-              onDragEnd={() => {
-                setDraggedId(null)
-                setDragOverId(null)
-              }}
+              isDragging={serverSort.draggedId === srv.id}
+              onDragStart={serverSort.handleDragStart}
+              onDragOver={(_, id) => serverSort.handleDragOver(id)}
+              onDrop={() => serverSort.handleDrop()}
+              onDragEnd={serverSort.handleDragEnd}
             />
           ))}
         </div>
@@ -411,42 +402,29 @@ export const MiniServersView: React.FC<MiniServersViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/50 dark:divide-white/[0.06]">
-              {filtered.map((srv) => (
+              {serverSort.orderedItems.map((srv) => (
                 <tr
                   key={srv.id}
+                  ref={serverSort.registerRef(srv.id)}
                   draggable={filtered.length > 1}
                   onDragStart={(e) => {
                     e.dataTransfer.effectAllowed = 'move'
                     e.dataTransfer.setData('text/plain', srv.id)
-                    setDraggedId(srv.id)
+                    serverSort.handleDragStart(srv.id)
                   }}
                   onDragOver={(e) => {
                     e.preventDefault()
                     e.dataTransfer.dropEffect = 'move'
-                    if (draggedId && draggedId !== srv.id) setDragOverId(srv.id)
-                  }}
-                  onDragLeave={() => {
-                    if (dragOverId === srv.id) setDragOverId(null)
+                    serverSort.handleDragOver(srv.id)
                   }}
                   onDrop={(e) => {
                     e.preventDefault()
-                    if (draggedId && draggedId !== srv.id) {
-                      onReorderServers(draggedId, srv.id)
-                    }
-                    setDraggedId(null)
-                    setDragOverId(null)
+                    serverSort.handleDrop()
                   }}
-                  onDragEnd={() => {
-                    setDraggedId(null)
-                    setDragOverId(null)
-                  }}
+                  onDragEnd={serverSort.handleDragEnd}
                   onClick={() => onSelectServer(srv)}
-                  className={`cursor-pointer transition-colors hover:bg-slate-900/[0.025] dark:hover:bg-white/[0.03] ${
-                    draggedId === srv.id ? 'opacity-45' : ''
-                  } ${
-                    dragOverId === srv.id && draggedId !== srv.id
-                      ? 'bg-sky-50/70 dark:bg-sky-500/15'
-                      : ''
+                  className={`cursor-pointer select-none transition-colors hover:bg-slate-900/[0.025] dark:hover:bg-white/[0.03] ${
+                    serverSort.draggedId === srv.id ? 'bg-sky-50/70 opacity-45 dark:bg-sky-500/15' : ''
                   }`}
                 >
                   <td className="py-3 pr-4">

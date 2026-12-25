@@ -16,12 +16,11 @@ interface CameraCardProps {
   camera: IpCamera
   onSelect: (camera: IpCamera) => void
   onEdit?: (camera: IpCamera) => void
+  cardRef?: (el: HTMLElement | null) => void
   draggable?: boolean
   isDragging?: boolean
-  isDragOver?: boolean
   onDragStart?: (id: string) => void
   onDragOver?: (e: React.DragEvent, id: string) => void
-  onDragLeave?: (id: string) => void
   onDrop?: (id: string) => void
   onDragEnd?: () => void
 }
@@ -48,12 +47,11 @@ export const CameraCard: React.FC<CameraCardProps> = ({
   camera: cam,
   onSelect,
   onEdit,
+  cardRef,
   draggable = false,
   isDragging = false,
-  isDragOver = false,
   onDragStart,
   onDragOver,
-  onDragLeave,
   onDrop,
   onDragEnd,
 }) => {
@@ -72,6 +70,7 @@ export const CameraCard: React.FC<CameraCardProps> = ({
 
   return (
     <article
+      ref={cardRef}
       draggable={draggable}
       onDragStart={(e) => {
         if (!draggable) return
@@ -85,10 +84,6 @@ export const CameraCard: React.FC<CameraCardProps> = ({
         e.dataTransfer.dropEffect = 'move'
         onDragOver?.(e, cam.id)
       }}
-      onDragLeave={() => {
-        if (!draggable) return
-        onDragLeave?.(cam.id)
-      }}
       onDrop={(e) => {
         if (!draggable) return
         e.preventDefault()
@@ -99,11 +94,9 @@ export const CameraCard: React.FC<CameraCardProps> = ({
         onDragEnd?.()
       }}
       onClick={() => onSelect(cam)}
-      className={`glass-panel glass-panel-hover cursor-pointer rounded-3xl p-4 transition-all duration-150 sm:p-5 ${
-        isDragging ? 'scale-[0.985] opacity-45 ring-2 ring-sky-400/50' : ''
-      } ${
-        isDragOver && !isDragging
-          ? 'ring-2 ring-sky-500/80 border-sky-400/70 bg-sky-50/45 dark:bg-sky-500/10'
+      className={`glass-panel glass-panel-hover cursor-pointer select-none rounded-3xl p-4 sm:p-5 ${
+        isDragging
+          ? 'scale-[0.985] opacity-40 ring-2 ring-sky-400/75 border-dashed border-sky-400/70 bg-sky-500/[0.06]'
           : ''
       }`}
     >

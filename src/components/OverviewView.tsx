@@ -44,6 +44,7 @@ import {
 import { DualThroughputChart, Sparkline } from './Charts'
 import { ServerCard } from './ServerCard'
 import { CameraCard } from './CameraCard'
+import { useSortableGrid } from '../hooks/useSortableGrid'
 
 interface OverviewViewProps {
   snapshot: DashboardSnapshot
@@ -56,11 +57,11 @@ interface OverviewViewProps {
   onOpenServersPage: () => void
   onInspectServer: (server: ArmMiniServer) => void
   onEditServer: (server: ArmMiniServer) => void
-  onReorderServers: (fromId: string, toId: string) => void
+  onReorderServers: (orderedIds: string[]) => void
   onOpenCamerasPage: (openAdd?: boolean) => void
   onInspectCamera: (camera: IpCamera) => void
   onEditCamera: (camera: IpCamera) => void
-  onReorderCameras: (fromId: string, toId: string) => void
+  onReorderCameras: (orderedIds: string[]) => void
   searchQuery: string
 }
 
@@ -93,10 +94,6 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   searchQuery,
 }) => {
   const [copiedIp, setCopiedIp] = useState(false)
-  const [draggedId, setDraggedId] = useState<string | null>(null)
-  const [dragOverId, setDragOverId] = useState<string | null>(null)
-  const [draggedCamId, setDraggedCamId] = useState<string | null>(null)
-  const [dragOverCamId, setDragOverCamId] = useState<string | null>(null)
 
   const { isp, system, memory, storage, interfaces, conntrack, servers, cameras = [] } = snapshot
   const wan = interfaces.find((i) => i.id === 'wan') ?? interfaces[0]
@@ -148,6 +145,18 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       cam.model.toLowerCase().includes(q) ||
       tags.some((t) => t.toLowerCase().includes(q))
     )
+  })
+
+  const serverSort = useSortableGrid({
+    items: filteredServers,
+    enabled: filteredServers.length > 1,
+    onCommitOrder: onReorderServers,
+  })
+
+  const cameraSort = useSortableGrid({
+    items: filteredCameras,
+    enabled: filteredCameras.length > 1,
+    onCommitOrder: onReorderCameras,
   })
 
   const handleCopyIp = () => {
@@ -594,33 +603,19 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {filteredServers.map((srv) => (
+          {serverSort.orderedItems.map((srv) => (
             <ServerCard
               key={srv.id}
               server={srv}
+              cardRef={serverSort.registerRef(srv.id)}
               onSelect={onInspectServer}
               onEdit={onEditServer}
               draggable={filteredServers.length > 1}
-              isDragging={draggedId === srv.id}
-              isDragOver={dragOverId === srv.id}
-              onDragStart={(id) => setDraggedId(id)}
-              onDragOver={(_, id) => {
-                if (draggedId && draggedId !== id) setDragOverId(id)
-              }}
-              onDragLeave={(id) => {
-                if (dragOverId === id) setDragOverId(null)
-              }}
-              onDrop={(targetId) => {
-                if (draggedId && draggedId !== targetId) {
-                  onReorderServers(draggedId, targetId)
-                }
-                setDraggedId(null)
-                setDragOverId(null)
-              }}
-              onDragEnd={() => {
-                setDraggedId(null)
-                setDragOverId(null)
-              }}
+              isDragging={serverSort.draggedId === srv.id}
+              onDragStart={serverSort.handleDragStart}
+              onDragOver={(_, id) => serverSort.handleDragOver(id)}
+              onDrop={() => serverSort.handleDrop()}
+              onDragEnd={serverSort.handleDragEnd}
             />
           ))}
         </div>
@@ -693,33 +688,19 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {filteredCameras.map((cam) => (
+            {cameraSort.orderedItems.map((cam) => (
               <CameraCard
                 key={cam.id}
                 camera={cam}
+                cardRef={cameraSort.registerRef(cam.id)}
                 onSelect={onInspectCamera}
                 onEdit={onEditCamera}
                 draggable={filteredCameras.length > 1}
-                isDragging={draggedCamId === cam.id}
-                isDragOver={dragOverCamId === cam.id}
-                onDragStart={(id) => setDraggedCamId(id)}
-                onDragOver={(_, id) => {
-                  if (draggedCamId && draggedCamId !== id) setDragOverCamId(id)
-                }}
-                onDragLeave={(id) => {
-                  if (dragOverCamId === id) setDragOverCamId(null)
-                }}
-                onDrop={(targetId) => {
-                  if (draggedCamId && draggedCamId !== targetId) {
-                    onReorderCameras(draggedCamId, targetId)
-                  }
-                  setDraggedCamId(null)
-                  setDragOverCamId(null)
-                }}
-                onDragEnd={() => {
-                  setDraggedCamId(null)
-                  setDragOverCamId(null)
-                }}
+                isDragging={cameraSort.draggedId === cam.id}
+                onDragStart={cameraSort.handleDragStart}
+                onDragOver={(_, id) => cameraSort.handleDragOver(id)}
+                onDrop={() => cameraSort.handleDrop()}
+                onDragEnd={cameraSort.handleDragEnd}
               />
             ))}
           </div>

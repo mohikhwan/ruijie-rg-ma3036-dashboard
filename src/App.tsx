@@ -247,15 +247,25 @@ export const App: React.FC = () => {
     if (removed) showToast(`Removed ${removed.name} from fleet.`)
   }
 
-  const handleReorderServers = async (fromId: string, toId: string) => {
-    const current = serversRef.current
-    const fromIdx = current.findIndex((s) => s.id === fromId)
-    const toIdx = current.findIndex((s) => s.id === toId)
-    if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return
+  const reorderByOrderedIds = <T extends { id: string }>(
+    fullList: T[],
+    orderedSubsetIds: string[]
+  ): T[] => {
+    const subsetSet = new Set(orderedSubsetIds)
+    const byId = new Map(fullList.map((item) => [item.id, item]))
+    const reorderedSubset = orderedSubsetIds
+      .map((id) => byId.get(id))
+      .filter((item): item is T => Boolean(item))
+    let subIdx = 0
+    return fullList.map((item) =>
+      subsetSet.has(item.id) ? reorderedSubset[subIdx++] ?? item : item
+    )
+  }
 
-    const nextServers = [...current]
-    const [moved] = nextServers.splice(fromIdx, 1)
-    nextServers.splice(toIdx, 0, moved)
+  const handleReorderServers = async (orderedIds: string[]) => {
+    const current = serversRef.current
+    const nextServers = reorderByOrderedIds(current, orderedIds)
+    if (nextServers.map((s) => s.id).join(',') === current.map((s) => s.id).join(',')) return
 
     serverMutationVersionRef.current += 1
     setServers(nextServers)
@@ -294,15 +304,10 @@ export const App: React.FC = () => {
     if (removed) showToast(`Removed ${removed.name} from IP cameras.`)
   }
 
-  const handleReorderCameras = async (fromId: string, toId: string) => {
+  const handleReorderCameras = async (orderedIds: string[]) => {
     const current = camerasRef.current
-    const fromIdx = current.findIndex((c) => c.id === fromId)
-    const toIdx = current.findIndex((c) => c.id === toId)
-    if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return
-
-    const nextCameras = [...current]
-    const [moved] = nextCameras.splice(fromIdx, 1)
-    nextCameras.splice(toIdx, 0, moved)
+    const nextCameras = reorderByOrderedIds(current, orderedIds)
+    if (nextCameras.map((c) => c.id).join(',') === current.map((c) => c.id).join(',')) return
 
     cameraMutationVersionRef.current += 1
     setCameras(nextCameras)
@@ -409,7 +414,7 @@ export const App: React.FC = () => {
                 setEditServerRequest(srv)
                 setSection('servers')
               }}
-              onReorderServers={(fromId, toId) => void handleReorderServers(fromId, toId)}
+              onReorderServers={(orderedIds) => void handleReorderServers(orderedIds)}
               onOpenCamerasPage={(openAdd) => {
                 if (openAdd) setOpenAddCameraRequest(true)
                 setSection('cameras')
@@ -422,7 +427,7 @@ export const App: React.FC = () => {
                 setEditCameraRequest(cam)
                 setSection('cameras')
               }}
-              onReorderCameras={(fromId, toId) => void handleReorderCameras(fromId, toId)}
+              onReorderCameras={(orderedIds) => void handleReorderCameras(orderedIds)}
               searchQuery={searchQuery}
             />
           )}
@@ -436,7 +441,7 @@ export const App: React.FC = () => {
               onSelectServer={setSelectedServer}
               onSaveServer={handleSaveServer}
               onDeleteServer={handleDeleteServer}
-              onReorderServers={(fromId, toId) => void handleReorderServers(fromId, toId)}
+              onReorderServers={(orderedIds) => void handleReorderServers(orderedIds)}
               onPingServer={(srv) => pingMiniServer(settings, srv)}
               searchQuery={searchQuery}
             />
@@ -453,7 +458,7 @@ export const App: React.FC = () => {
               onSelectCamera={setSelectedCamera}
               onSaveCamera={handleSaveCamera}
               onDeleteCamera={handleDeleteCamera}
-              onReorderCameras={(fromId, toId) => void handleReorderCameras(fromId, toId)}
+              onReorderCameras={(orderedIds) => void handleReorderCameras(orderedIds)}
               onPingCamera={(cam) => pingIpAddress(settings, cam.ip)}
               searchQuery={searchQuery}
             />
