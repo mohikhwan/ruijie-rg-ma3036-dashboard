@@ -116,7 +116,7 @@ export const MiniServersView: React.FC<MiniServersViewProps> = ({
       s.ip.includes(q) ||
       s.model.toLowerCase().includes(q) ||
       s.role.toLowerCase().includes(q) ||
-      s.tags.some((t) => t.toLowerCase().includes(q))
+      (Array.isArray(s.tags) ? s.tags : []).some((t) => t.toLowerCase().includes(q))
     )
   })
 
@@ -138,8 +138,10 @@ export const MiniServersView: React.FC<MiniServersViewProps> = ({
       agentPort: srv.agentPort,
       sshUser: srv.sshUser,
       sshPort: srv.sshPort,
-      servicesRaw: srv.services.map((svc) => `${svc.name}:${svc.port}`).join(', '),
-      tagsRaw: srv.tags.join(', '),
+      servicesRaw: (Array.isArray(srv.services) ? srv.services : [])
+        .map((svc) => `${svc.name}:${svc.port}`)
+        .join(', '),
+      tagsRaw: (Array.isArray(srv.tags) ? srv.tags : []).join(', '),
       notes: srv.notes ?? '',
     })
     setFormOpen(true)
@@ -620,7 +622,7 @@ export const MiniServersView: React.FC<MiniServersViewProps> = ({
                   Hosted Services
                 </div>
                 <div className="space-y-2">
-                  {selectedServer.services.map((svc) => (
+                  {(Array.isArray(selectedServer.services) ? selectedServer.services : []).map((svc) => (
                     <a
                       key={svc.name}
                       href={`${svc.protocol ?? 'http'}://${selectedServer.ip}:${svc.port}${svc.path ?? ''}`}

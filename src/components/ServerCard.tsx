@@ -149,7 +149,7 @@ export const ServerCard: React.FC<ServerCardProps> = ({
       {/* Services & Container Count */}
       <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 sm:mt-4">
         <div className="flex flex-wrap items-center gap-1.5">
-          {srv.services.map((svc) => (
+          {(Array.isArray(srv.services) ? srv.services : []).map((svc) => (
             <a
               key={`${srv.id}-${svc.name}`}
               href={`${svc.protocol ?? 'http'}://${srv.ip}:${svc.port}${svc.path ?? ''}`}

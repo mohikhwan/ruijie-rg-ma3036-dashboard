@@ -54,6 +54,15 @@ local function run_cmd(cmd)
 	return trim(out)
 end
 
+local ARRAY_KEYS = { "storage", "interfaces", "clients", "processes", "logs", "servers", "services", "tags" }
+
+local function fix_empty_arrays(encoded)
+	for _, k in ipairs(ARRAY_KEYS) do
+		encoded = encoded:gsub('"' .. k .. '":{}', '"' .. k .. '":[]')
+	end
+	return encoded
+end
+
 local function send_json(obj, status)
 	status = status or "200 OK"
 	io.write("Status: " .. status .. "\r\n")
@@ -64,7 +73,7 @@ local function send_json(obj, status)
 	io.write("Access-Control-Allow-Headers: Content-Type\r\n\r\n")
 	local ok, encoded = pcall(cjson.encode, obj)
 	if ok then
-		io.write(encoded)
+		io.write(fix_empty_arrays(encoded))
 	else
 		io.write('{"error":"json_encode_failed"}')
 	end
@@ -540,7 +549,7 @@ if action == "save_servers" then
 		os.exit(0)
 	end
 	os.execute("mkdir -p /etc/dashboard")
-	write_file(SERVERS_FILE, cjson.encode(parsed))
+	write_file(SERVERS_FILE, fix_empty_arrays(body))
 	send_json({ ok = true, count = #parsed })
 	os.exit(0)
 end

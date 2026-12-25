@@ -73,12 +73,22 @@ export function saveSettings(settings: DashboardSettings): void {
   }
 }
 
+function normalizeServer(srv: ArmMiniServer): ArmMiniServer {
+  return {
+    ...srv,
+    services: Array.isArray(srv.services) ? srv.services : [],
+    tags: Array.isArray(srv.tags) ? srv.tags : [],
+  }
+}
+
 export function loadLocalServers(): ArmMiniServer[] {
   try {
     const raw = localStorage.getItem(SERVERS_STORAGE_KEY)
     if (!raw) return INITIAL_SERVERS
     const parsed = JSON.parse(raw) as ArmMiniServer[]
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : INITIAL_SERVERS
+    return Array.isArray(parsed) && parsed.length > 0
+      ? parsed.map(normalizeServer)
+      : INITIAL_SERVERS
   } catch {
     return INITIAL_SERVERS
   }
@@ -146,12 +156,14 @@ export async function fetchDashboardSnapshot(
       isp: { ...fallback.isp, ...(data.isp || {}) },
       system: { ...fallback.system, ...data.system },
       memory: { ...fallback.memory, ...data.memory },
-      storage: data.storage ?? [],
-      interfaces: data.interfaces ?? [],
-      clients: data.clients ?? [],
-      processes: data.processes ?? [],
-      logs: data.logs ?? [],
-      servers: data.servers ?? localServers,
+      storage: Array.isArray(data.storage) ? data.storage : [],
+      interfaces: Array.isArray(data.interfaces) ? data.interfaces : [],
+      clients: Array.isArray(data.clients) ? data.clients : [],
+      processes: Array.isArray(data.processes) ? data.processes : [],
+      logs: Array.isArray(data.logs) ? data.logs : [],
+      servers: Array.isArray(data.servers)
+        ? data.servers.map(normalizeServer)
+        : localServers.map(normalizeServer),
     }
 
     return { snapshot: merged }
