@@ -3,6 +3,7 @@
 
 local cjson = require("cjson")
 local ok_ubus, ubus = pcall(require, "ubus")
+local ok_nixio_core, nixio = pcall(require, "nixio")
 local ok_nixio, nixio_fs = pcall(require, "nixio.fs")
 
 pcall(function() cjson.encode_empty_table_as_object(false) end)
@@ -11,6 +12,9 @@ local SERVERS_FILE = "/etc/dashboard/servers.json"
 local ISP_CACHE_FILE = "/tmp/dashboard-isp.json"
 local NET_STATE_FILE = "/tmp/dashboard-net.json"
 local CPU_STATE_FILE = "/tmp/dashboard-cpu.json"
+local SESSION_DIR = "/tmp/dashboard-sessions"
+local AUTH_FAIL_FILE = "/tmp/dashboard-auth-fail.json"
+local SESSION_TTL = 86400
 
 local function trim(s)
 	if not s then return "" end
@@ -63,19 +67,146 @@ local function fix_empty_arrays(encoded)
 	return encoded
 end
 
-local function send_json(obj, status)
+local function send_json(obj, status, extra_headers)
 	status = status or "200 OK"
+	local origin = os.getenv("HTTP_ORIGIN")
 	io.write("Status: " .. status .. "\r\n")
 	io.write("Content-Type: application/json; charset=utf-8\r\n")
 	io.write("Cache-Control: no-store\r\n")
-	io.write("Access-Control-Allow-Origin: *\r\n")
+	if origin and origin ~= "" then
+		io.write("Access-Control-Allow-Origin: " .. origin .. "\r\n")
+		io.write("Access-Control-Allow-Credentials: true\r\n")
+	else
+		io.write("Access-Control-Allow-Origin: *\r\n")
+	end
 	io.write("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n")
-	io.write("Access-Control-Allow-Headers: Content-Type\r\n\r\n")
+	io.write("Access-Control-Allow-Headers: Content-Type, X-Dashboard-Token\r\n")
+	if extra_headers then
+		for _, h in ipairs(extra_headers) do
+			io.write(h .. "\r\n")
+		end
+	end
+	io.write("\r\n")
 	local ok, encoded = pcall(cjson.encode, obj)
 	if ok then
 		io.write(fix_empty_arrays(encoded))
 	else
 		io.write('{"error":"json_encode_failed"}')
+	end
+end
+
+local function verify_system_user(username, password)
+	if not username or not password or username == "" then return false end
+	if username ~= "root" and username ~= "admin" then return false end
+	if not (ok_nixio_core and nixio and nixio.getpw and nixio.crypt) then return false end
+
+	local pw = nixio.getpw(username)
+	if not pw then return false end
+
+	local hash = pw.passwd
+	if not hash or hash == "x" or hash == "!" or hash == "*" then
+		local sp = nixio.getsp and nixio.getsp(username) or nil
+		hash = sp and sp.pwdp or nil
+	end
+
+	if not hash or hash == "" or hash == "*" or hash == "!" or hash == "x" then
+		return false
+	end
+
+	return nixio.crypt(password, hash) == hash
+end
+
+local function generate_token()
+	local f = io.open("/dev/urandom", "rb")
+	if f then
+		local bytes = f:read(32)
+		f:close()
+		if bytes and #bytes == 32 then
+			local hex = {}
+			for i = 1, #bytes do
+				hex[i] = string.format("%02x", bytes:byte(i))
+			end
+			return table.concat(hex)
+		end
+	end
+	math.randomseed(os.time() + tonumber(tostring({}):match("0x(%x+)") or "0", 16))
+	local hex = {}
+	for i = 1, 64 do
+		hex[i] = string.format("%x", math.random(0, 15))
+	end
+	return table.concat(hex)
+end
+
+local function extract_token()
+	local hdr = os.getenv("HTTP_X_DASHBOARD_TOKEN") or ""
+	if hdr:match("^[0-9a-f]+$") and #hdr == 64 then
+		return hdr
+	end
+	local cookie = os.getenv("HTTP_COOKIE") or ""
+	local sid = cookie:match("dash_sid=([0-9a-f]+)")
+	if sid and #sid == 64 then
+		return sid
+	end
+	return nil
+end
+
+local function get_active_session()
+	local token = extract_token()
+	if not token then return nil, nil end
+	local path = SESSION_DIR .. "/" .. token
+	local data = read_json(path)
+	if not data or not data.user or not data.expires then
+		return nil, nil
+	end
+	local now = os.time()
+	if tonumber(data.expires) < now then
+		os.remove(path)
+		return nil, nil
+	end
+	return data, token
+end
+
+local function create_session(username)
+	os.execute("mkdir -p " .. SESSION_DIR .. " && chmod 700 " .. SESSION_DIR)
+	local token = generate_token()
+	local expires = os.time() + SESSION_TTL
+	local path = SESSION_DIR .. "/" .. token
+	write_file(path, cjson.encode({ user = username, expires = expires }))
+	os.execute("chmod 600 " .. path)
+	return token
+end
+
+local function check_rate_limit(remote_ip)
+	local fails = read_json(AUTH_FAIL_FILE) or {}
+	local entry = fails[remote_ip]
+	local now = os.time()
+	if entry and entry.blocked_until and tonumber(entry.blocked_until) > now then
+		return false, tonumber(entry.blocked_until) - now
+	end
+	return true, 0
+end
+
+local function record_auth_failure(remote_ip)
+	local fails = read_json(AUTH_FAIL_FILE) or {}
+	local now = os.time()
+	local entry = fails[remote_ip] or { count = 0, first = now }
+	if now - (tonumber(entry.first) or now) > 300 then
+		entry = { count = 0, first = now }
+	end
+	entry.count = (tonumber(entry.count) or 0) + 1
+	if entry.count >= 5 then
+		entry.blocked_until = now + 60
+		entry.count = 0
+	end
+	fails[remote_ip] = entry
+	write_file(AUTH_FAIL_FILE, cjson.encode(fails))
+end
+
+local function clear_auth_failures(remote_ip)
+	local fails = read_json(AUTH_FAIL_FILE)
+	if fails and fails[remote_ip] then
+		fails[remote_ip] = nil
+		write_file(AUTH_FAIL_FILE, cjson.encode(fails))
 	end
 end
 
@@ -518,6 +649,68 @@ end
 
 local q = parse_query(os.getenv("QUERY_STRING"))
 local action = q.action or "overview"
+
+if action == "auth_status" then
+	local sess = get_active_session()
+	if sess then
+		send_json({ authenticated = true, username = sess.user })
+	else
+		send_json({ authenticated = false })
+	end
+	os.exit(0)
+end
+
+if action == "login" then
+	local remote_ip = os.getenv("REMOTE_ADDR") or "unknown"
+	local allowed, wait_sec = check_rate_limit(remote_ip)
+	if not allowed then
+		send_json({
+			ok = false,
+			authenticated = false,
+			error = "Too many failed login attempts. Try again in " .. tostring(wait_sec) .. "s.",
+		}, "429 Too Many Requests")
+		os.exit(0)
+	end
+
+	local len = tonumber(os.getenv("CONTENT_LENGTH") or "0") or 0
+	local body = len > 0 and (io.stdin:read(len) or "") or ""
+	local ok, creds = pcall(cjson.decode, body)
+	if not ok or type(creds) ~= "table" then
+		send_json({ ok = false, authenticated = false, error = "Invalid credentials payload" }, "400 Bad Request")
+		os.exit(0)
+	end
+
+	local username = trim(tostring(creds.username or ""))
+	local password = tostring(creds.password or "")
+
+	if verify_system_user(username, password) then
+		clear_auth_failures(remote_ip)
+		local token = create_session(username)
+		local cookie = "Set-Cookie: dash_sid=" .. token .. "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" .. tostring(SESSION_TTL)
+		send_json({ ok = true, authenticated = true, username = username }, "200 OK", { cookie })
+	else
+		record_auth_failure(remote_ip)
+		send_json({ ok = false, authenticated = false, error = "Invalid username or password" }, "401 Unauthorized")
+	end
+	os.exit(0)
+end
+
+if action == "logout" then
+	local _, token = get_active_session()
+	if token then
+		os.remove(SESSION_DIR .. "/" .. token)
+	end
+	local clear_cookie = "Set-Cookie: dash_sid=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"
+	send_json({ ok = true, authenticated = false }, "200 OK", { clear_cookie })
+	os.exit(0)
+end
+
+-- Require valid authenticated session for all protected API actions
+local active_session = get_active_session()
+if not active_session then
+	send_json({ authenticated = false, error = "Authentication required" }, "401 Unauthorized")
+	os.exit(0)
+end
 
 if action == "release_ram" then
 	os.execute("sync && echo 3 > /proc/sys/vm/drop_caches 2>/dev/null")

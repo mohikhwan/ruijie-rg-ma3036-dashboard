@@ -7,15 +7,19 @@ import type {
   TelemetryPoint,
 } from './types/dashboard'
 import {
+  checkAuthStatus,
   fetchDashboardSnapshot,
   loadLocalServers,
   loadSettings,
+  loginToRouter,
+  logoutFromRouter,
   persistServersToBackend,
   pingMiniServer,
   releaseRouterRam,
   saveSettings,
 } from './services/api'
 import { generateFallbackSnapshot } from './services/mockData'
+import { LoginView } from './components/LoginView'
 import { Sidebar } from './components/Sidebar'
 import { TopBar } from './components/TopBar'
 import { OverviewView } from './components/OverviewView'
@@ -28,6 +32,10 @@ const THEME_STORAGE_KEY = 'ruijie_dashboard_theme_v1'
 const MAX_HISTORY = 24
 
 export const App: React.FC = () => {
+  const [authState, setAuthState] = useState<'checking' | 'unauthenticated' | 'authenticated'>(
+    'checking'
+  )
+  const [authUser, setAuthUser] = useState<string>('')
   const [section, setSection] = useState<NavSection>('overview')
   const [settings, setSettings] = useState<DashboardSettings>(() => loadSettings())
   const [servers, setServers] = useState<ArmMiniServer[]>(() => loadLocalServers())
@@ -77,10 +85,17 @@ export const App: React.FC = () => {
   const pollNow = useCallback(async () => {
     setIsRefreshing(true)
     const versionBefore = serverMutationVersionRef.current
-    const { snapshot: next, liveError: err } = await fetchDashboardSnapshot(
+    const { snapshot: next, liveError: err, unauthorized } = await fetchDashboardSnapshot(
       settingsRef.current,
       serversRef.current
     )
+
+    if (unauthorized) {
+      setAuthState('unauthenticated')
+      setAuthUser('')
+      setIsRefreshing(false)
+      return
+    }
 
     let mergedServers = next.servers
     if (next.source === 'live' && serverMutationVersionRef.current !== versionBefore) {
@@ -123,12 +138,46 @@ export const App: React.FC = () => {
   }, [])
 
   useEffect(() => {
+    let active = true
+    void checkAuthStatus(settingsRef.current).then((res) => {
+      if (!active) return
+      if (res.authenticated) {
+        setAuthUser(res.username || 'root')
+        setAuthState('authenticated')
+      } else {
+        setAuthState('unauthenticated')
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [settings.routerUrl])
+
+  useEffect(() => {
+    if (authState !== 'authenticated') return
     void pollNow()
     const timer = setInterval(() => {
       void pollNow()
     }, Math.max(1500, settings.pollIntervalMs))
     return () => clearInterval(timer)
-  }, [pollNow, settings.pollIntervalMs, settings.routerUrl])
+  }, [authState, pollNow, settings.pollIntervalMs, settings.routerUrl])
+
+  const handleLogin = async (username: string, password: string) => {
+    const res = await loginToRouter(settingsRef.current, username, password)
+    if (res.ok) {
+      setAuthUser(res.username || username)
+      setAuthState('authenticated')
+      return { ok: true }
+    }
+    return { ok: false, error: res.error }
+  }
+
+  const handleLogout = async () => {
+    await logoutFromRouter(settingsRef.current)
+    setAuthState('unauthenticated')
+    setAuthUser('')
+    setSearchQuery('')
+  }
 
   const handleUpdateSettings = (next: DashboardSettings) => {
     setSettings(next)
@@ -193,6 +242,29 @@ export const App: React.FC = () => {
 
   const onlineServerCount = snapshot.servers.filter((s) => s.status !== 'offline').length
 
+  if (authState === 'checking') {
+    return (
+      <div className="glass-canvas flex min-h-screen items-center justify-center px-4 text-slate-700 dark:text-slate-200">
+        <div className="glass-panel-strong flex items-center gap-3 rounded-2xl px-5 py-3.5 text-xs font-medium">
+          <span className="h-2.5 w-2.5 rounded-full bg-sky-500 animate-pulse-dot" />
+          Checking router session...
+        </div>
+      </div>
+    )
+  }
+
+  if (authState === 'unauthenticated') {
+    const routerHost = settings.routerUrl.replace(/^https?:\/\//, '') || '192.168.20.100:8088'
+    return (
+      <LoginView
+        onLogin={handleLogin}
+        darkMode={darkMode}
+        onToggleDark={() => setDarkMode((d) => !d)}
+        routerHost={routerHost}
+      />
+    )
+  }
+
   return (
     <div className="glass-canvas min-h-screen text-slate-900 dark:text-slate-100">
       <Sidebar
@@ -207,6 +279,8 @@ export const App: React.FC = () => {
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
         routerUrl={settings.routerUrl}
+        username={authUser}
+        onLogout={() => void handleLogout()}
       />
 
       <main className="min-h-screen px-3 pt-3 pb-10 sm:px-5 lg:pl-[288px] lg:pr-6 lg:pt-4">
@@ -224,6 +298,15 @@ export const App: React.FC = () => {
             lastUpdated={new Date(snapshot.fetchedAt).toLocaleTimeString()}
             routerModel={snapshot.system.model}
             routerIp={snapshot.system.routerIp}
+            snapshot={snapshot}
+            quickApps={settings.quickApps}
+            onSelectSection={setSection}
+            onInspectServer={(srv) => {
+              setSelectedServer(srv)
+              setSection('servers')
+            }}
+            onLogout={() => void handleLogout()}
+            username={authUser}
           />
 
           {section === 'overview' && (

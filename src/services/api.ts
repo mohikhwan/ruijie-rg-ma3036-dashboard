@@ -121,22 +121,96 @@ async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs =
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    return await fetch(url, { ...init, signal: controller.signal })
+    return await fetch(url, {
+      credentials: 'same-origin',
+      ...init,
+      signal: controller.signal,
+    })
   } finally {
     clearTimeout(timer)
+  }
+}
+
+export async function checkAuthStatus(
+  settings: DashboardSettings
+): Promise<{ authenticated: boolean; username?: string; reachable: boolean }> {
+  const base = getApiBase(settings)
+  try {
+    const res = await fetchWithTimeout(
+      `${base}?action=auth_status`,
+      { headers: { Accept: 'application/json' } },
+      5000
+    )
+    if (!res.ok) {
+      return { authenticated: false, reachable: false }
+    }
+    const data = (await res.json()) as { authenticated?: boolean; username?: string }
+    return {
+      authenticated: Boolean(data.authenticated),
+      username: data.username,
+      reachable: true,
+    }
+  } catch {
+    return { authenticated: false, reachable: false }
+  }
+}
+
+export async function loginToRouter(
+  settings: DashboardSettings,
+  username: string,
+  password: string
+): Promise<{ ok: boolean; username?: string; error?: string }> {
+  const base = getApiBase(settings)
+  try {
+    const res = await fetchWithTimeout(
+      `${base}?action=login`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ username, password }),
+      },
+      6000
+    )
+    const data = (await res.json()) as { ok?: boolean; username?: string; error?: string }
+    if (res.ok && data.ok) {
+      return { ok: true, username: data.username || username }
+    }
+    return { ok: false, error: data.error || `Login failed (HTTP ${res.status})` }
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Unable to reach router API',
+    }
+  }
+}
+
+export async function logoutFromRouter(settings: DashboardSettings): Promise<void> {
+  const base = getApiBase(settings)
+  try {
+    await fetchWithTimeout(`${base}?action=logout`, { method: 'POST' }, 4000)
+  } catch {
+    // Ignore network errors on logout
   }
 }
 
 export async function fetchDashboardSnapshot(
   settings: DashboardSettings,
   localServers: ArmMiniServer[]
-): Promise<{ snapshot: DashboardSnapshot; liveError?: string }> {
+): Promise<{ snapshot: DashboardSnapshot; liveError?: string; unauthorized?: boolean }> {
   const base = getApiBase(settings)
 
   try {
     const res = await fetchWithTimeout(`${base}?action=overview`, {
       headers: { Accept: 'application/json' },
     })
+
+    if (res.status === 401) {
+      return {
+        snapshot: generateFallbackSnapshot(localServers),
+        unauthorized: true,
+        liveError: 'Authentication required',
+      }
+    }
 
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`)

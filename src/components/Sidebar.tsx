@@ -5,6 +5,7 @@ import {
   ExternalLink,
   HardDrive,
   LayoutDashboard,
+  LogOut,
   Network,
   Router,
   Server,
@@ -27,6 +28,8 @@ interface SidebarProps {
   mobileOpen: boolean
   onCloseMobile: () => void
   routerUrl: string
+  username?: string
+  onLogout: () => void
 }
 
 const NAV_ITEMS: {
@@ -54,6 +57,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   mobileOpen,
   onCloseMobile,
   routerUrl,
+  username,
+  onLogout,
 }) => {
   const baseRouter = routerUrl.replace(/\/+$/, '')
   const routerHostOnly = baseRouter.replace(/:\d+$/, '')
@@ -198,6 +203,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
             ? `Streaming live metrics from ${routerIp} & ArmLogin cluster.`
             : `Waiting for /cgi-bin/dashboard-api on ${routerIp}.`}
         </p>
+        <div className="mt-2.5 flex items-center justify-between border-t border-slate-200/70 pt-2.5 dark:border-white/10">
+          <span className="truncate font-mono-tabular text-[11px] text-slate-500 dark:text-slate-400">
+            Signed in: <strong className="text-slate-700 dark:text-slate-200">{username || 'admin'}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={onLogout}
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-rose-600 transition-colors hover:bg-rose-500/10 dark:text-rose-400"
+          >
+            <LogOut className="h-3 w-3" />
+            Logout
+          </button>
+        </div>
       </div>
     </aside>
   )
