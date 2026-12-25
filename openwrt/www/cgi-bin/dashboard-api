@@ -10,6 +10,7 @@ pcall(function() cjson.encode_empty_table_as_object(false) end)
 
 local SERVERS_FILE = "/etc/dashboard/servers.json"
 local CAMERAS_FILE = "/etc/dashboard/cameras.json"
+local ALERTS_FILE = "/etc/dashboard/alerts.json"
 local ISP_CACHE_FILE = "/tmp/dashboard-isp.json"
 local NET_STATE_FILE = "/tmp/dashboard-net.json"
 local CPU_STATE_FILE = "/tmp/dashboard-cpu.json"
@@ -944,6 +945,61 @@ end
 if action == "release_ram" then
 	os.execute("sync && echo 3 > /proc/sys/vm/drop_caches 2>/dev/null")
 	send_json({ ok = true, message = "Caches dropped" })
+	os.exit(0)
+end
+
+if action == "reconnect_wan" then
+	os.execute("(ifup wan >/dev/null 2>&1) &")
+	send_json({ ok = true, message = "WAN reconnect triggered (ifup wan)" })
+	os.exit(0)
+end
+
+if action == "reboot_router" then
+	os.execute("(sleep 2; reboot) >/dev/null 2>&1 &")
+	send_json({ ok = true, message = "Router reboot scheduled in 2 seconds" })
+	os.exit(0)
+end
+
+if action == "export_backup" then
+	local servers = read_json(SERVERS_FILE) or {}
+	local cameras = read_json(CAMERAS_FILE) or {}
+	local alerts = read_json(ALERTS_FILE)
+	send_json({
+		version = 1,
+		router = "Ruijie RG-MA3036",
+		exportedAt = run_cmd("date -u +%Y-%m-%dT%H:%M:%SZ"),
+		servers = servers,
+		cameras = cameras,
+		alerts = alerts,
+	})
+	os.exit(0)
+end
+
+if action == "import_backup" then
+	local len = tonumber(os.getenv("CONTENT_LENGTH") or "0") or 0
+	local body = len > 0 and (io.stdin:read(len) or "") or ""
+	local ok, parsed = pcall(cjson.decode, body)
+	if not ok or type(parsed) ~= "table" then
+		send_json({ ok = false, error = "Invalid backup JSON" }, "400 Bad Request")
+		os.exit(0)
+	end
+	os.execute("mkdir -p /etc/dashboard")
+	local restored = {}
+	if type(parsed.servers) == "table" then
+		write_file(SERVERS_FILE, fix_empty_arrays(cjson.encode(parsed.servers)))
+		restored[#restored + 1] = "servers"
+	end
+	if type(parsed.cameras) == "table" then
+		write_file(CAMERAS_FILE, fix_empty_arrays(cjson.encode(parsed.cameras)))
+		restored[#restored + 1] = "cameras"
+	end
+	if type(parsed.alerts) == "table" then
+		write_file(ALERTS_FILE, cjson.encode(parsed.alerts))
+		restored[#restored + 1] = "alerts"
+	end
+	os.remove(PROBE_CACHE_FILE)
+	os.execute("sync")
+	send_json({ ok = true, restored = restored })
 	os.exit(0)
 end
 

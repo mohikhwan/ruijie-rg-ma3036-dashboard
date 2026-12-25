@@ -5,6 +5,8 @@ import {
   ExternalLink,
   HardDrive,
   Info,
+  Power,
+  RefreshCw,
   TerminalSquare,
   XCircle,
 } from 'lucide-react'
@@ -14,14 +16,20 @@ interface SystemViewProps {
   snapshot: DashboardSnapshot
   routerUrl: string
   searchQuery: string
+  onReconnectWan?: () => Promise<void>
+  onRebootRouter?: () => Promise<void>
 }
 
 export const SystemView: React.FC<SystemViewProps> = ({
   snapshot,
   routerUrl,
   searchQuery,
+  onReconnectWan,
+  onRebootRouter,
 }) => {
   const [logFilter, setLogFilter] = useState<'all' | SystemLogEntry['level']>('all')
+  const [confirmAction, setConfirmAction] = useState<'wan' | 'reboot' | null>(null)
+  const [busyAction, setBusyAction] = useState<'wan' | 'reboot' | null>(null)
   const baseRouter = routerUrl.replace(/\/+$/, '')
 
   const filteredProcesses = snapshot.processes.filter((proc) => {
@@ -46,6 +54,100 @@ export const SystemView: React.FC<SystemViewProps> = ({
 
   return (
     <div className="space-y-5">
+      {/* Router Quick Controls */}
+      {(onReconnectWan || onRebootRouter) && (
+        <section className="glass-panel flex flex-col gap-3 rounded-3xl p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+              Router Quick Controls
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Safe maintenance actions on {snapshot.system.model} ({snapshot.system.routerIp})
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {confirmAction === 'wan' ? (
+              <div className="flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-xs">
+                <span className="font-medium text-amber-800 dark:text-amber-300">
+                  Reconnect WAN?
+                </span>
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={async () => {
+                    setBusyAction('wan')
+                    await onReconnectWan?.()
+                    setBusyAction(null)
+                    setConfirmAction(null)
+                  }}
+                  className="rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-500"
+                >
+                  {busyAction === 'wan' ? 'Running...' : 'Confirm'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmAction(null)}
+                  className="rounded-lg px-2 py-1 text-[11px] font-medium text-slate-500 hover:bg-slate-900/5"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              onReconnectWan && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmAction('wan')}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/80 px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-amber-400/60 hover:text-amber-600 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Reconnect WAN
+                </button>
+              )
+            )}
+
+            {confirmAction === 'reboot' ? (
+              <div className="flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-xs">
+                <span className="font-medium text-rose-700 dark:text-rose-300">
+                  Reboot router now?
+                </span>
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={async () => {
+                    setBusyAction('reboot')
+                    await onRebootRouter?.()
+                    setBusyAction(null)
+                    setConfirmAction(null)
+                  }}
+                  className="rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-500"
+                >
+                  {busyAction === 'reboot' ? 'Rebooting...' : 'Confirm Reboot'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmAction(null)}
+                  className="rounded-lg px-2 py-1 text-[11px] font-medium text-slate-500 hover:bg-slate-900/5"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              onRebootRouter && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmAction('reboot')}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/25 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-500/15 dark:text-rose-400"
+                >
+                  <Power className="h-3.5 w-3.5" />
+                  Reboot Router
+                </button>
+              )
+            )}
+          </div>
+        </section>
+      )}
+
       {/* Storage Mounts */}
       <section className="glass-panel rounded-3xl p-5 sm:p-6">
         <div className="mb-4 flex items-center justify-between">

@@ -1,11 +1,13 @@
-import React, { useState } from 'react'
-import { Check, Copy, RotateCcw, Save, Server, Terminal, Wifi } from 'lucide-react'
+import React, { useRef, useState } from 'react'
+import { Check, Copy, Download, RotateCcw, Save, Server, Terminal, Upload, Wifi } from 'lucide-react'
 import type { DashboardSettings } from '../types/dashboard'
 import { DEFAULT_QUICK_APPS } from '../services/mockData'
 
 interface SettingsViewProps {
   settings: DashboardSettings
   onUpdateSettings: (next: DashboardSettings) => void
+  onExportBackup: () => Promise<void>
+  onImportBackup: (backup: Record<string, unknown>) => Promise<void>
   source: 'live' | 'fallback'
   liveError?: string
 }
@@ -13,12 +15,17 @@ interface SettingsViewProps {
 export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
   onUpdateSettings,
+  onExportBackup,
+  onImportBackup,
   source,
   liveError,
 }) => {
   const [draft, setDraft] = useState<DashboardSettings>(settings)
   const [savedNotice, setSavedNotice] = useState(false)
   const [copiedDeploy, setCopiedDeploy] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault()
@@ -143,6 +150,72 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
       </form>
+
+      {/* Backup & Restore Card */}
+      <section className="glass-panel rounded-3xl p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+              <Download className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+                Backup &amp; Restore Configuration
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Export or restore mini servers, IP cameras, alerts, and dashboard settings as JSON
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={exporting}
+              onClick={async () => {
+                setExporting(true)
+                await onExportBackup()
+                setExporting(false)
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-950"
+            >
+              <Download className="h-3.5 w-3.5" />
+              {exporting ? 'Exporting...' : 'Export JSON'}
+            </button>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0]
+                if (!file) return
+                setImporting(true)
+                try {
+                  const text = await file.text()
+                  const parsed = JSON.parse(text) as Record<string, unknown>
+                  await onImportBackup(parsed)
+                } catch {
+                  // Invalid JSON handled silently / via toast
+                } finally {
+                  setImporting(false)
+                  if (fileInputRef.current) fileInputRef.current.value = ''
+                }
+              }}
+            />
+            <button
+              type="button"
+              disabled={importing}
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white/80 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:border-sky-400/50 hover:text-sky-600 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              {importing ? 'Restoring...' : 'Restore JSON'}
+            </button>
+          </div>
+        </div>
+      </section>
 
       {/* Deploy onto Ruijie RG-MA3036 Card */}
       <section className="glass-panel rounded-3xl p-5 sm:p-6">

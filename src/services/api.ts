@@ -347,6 +347,79 @@ export async function pingIpAddress(
   }
 }
 
+export async function reconnectRouterWan(
+  settings: DashboardSettings
+): Promise<{ ok: boolean; message: string }> {
+  const base = getApiBase(settings)
+  try {
+    const res = await fetchWithTimeout(`${base}?action=reconnect_wan`, { method: 'POST' }, 5000)
+    if (res.ok) {
+      const data = (await res.json()) as { message?: string }
+      return { ok: true, message: data.message || 'WAN reconnect triggered.' }
+    }
+    return { ok: false, message: `Failed (HTTP ${res.status})` }
+  } catch {
+    return { ok: false, message: 'Unable to reach router API.' }
+  }
+}
+
+export async function rebootRouterDevice(
+  settings: DashboardSettings
+): Promise<{ ok: boolean; message: string }> {
+  const base = getApiBase(settings)
+  try {
+    const res = await fetchWithTimeout(`${base}?action=reboot_router`, { method: 'POST' }, 5000)
+    if (res.ok) {
+      const data = (await res.json()) as { message?: string }
+      return { ok: true, message: data.message || 'Router rebooting...' }
+    }
+    return { ok: false, message: `Failed (HTTP ${res.status})` }
+  } catch {
+    return { ok: false, message: 'Unable to reach router API.' }
+  }
+}
+
+export async function exportDashboardBackup(
+  settings: DashboardSettings
+): Promise<Record<string, unknown> | null> {
+  const base = getApiBase(settings)
+  try {
+    const res = await fetchWithTimeout(
+      `${base}?action=export_backup`,
+      { headers: { Accept: 'application/json' } },
+      6000
+    )
+    if (!res.ok) return null
+    const data = (await res.json()) as Record<string, unknown>
+    return { ...data, settings }
+  } catch {
+    return null
+  }
+}
+
+export async function importDashboardBackup(
+  settings: DashboardSettings,
+  backup: Record<string, unknown>
+): Promise<{ ok: boolean; error?: string }> {
+  const base = getApiBase(settings)
+  try {
+    const res = await fetchWithTimeout(
+      `${base}?action=import_backup`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(backup),
+      },
+      6000
+    )
+    if (res.ok) return { ok: true }
+    const data = (await res.json()) as { error?: string }
+    return { ok: false, error: data.error || `HTTP ${res.status}` }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Import failed' }
+  }
+}
+
 export async function persistServersToBackend(
   settings: DashboardSettings,
   servers: ArmMiniServer[]

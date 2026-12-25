@@ -9,7 +9,9 @@ import type {
 } from './types/dashboard'
 import {
   checkAuthStatus,
+  exportDashboardBackup,
   fetchDashboardSnapshot,
+  importDashboardBackup,
   loadLocalCameras,
   loadLocalServers,
   loadSettings,
@@ -19,6 +21,8 @@ import {
   persistServersToBackend,
   pingIpAddress,
   pingMiniServer,
+  rebootRouterDevice,
+  reconnectRouterWan,
   releaseRouterRam,
   saveSettings,
 } from './services/api'
@@ -332,6 +336,50 @@ export const App: React.FC = () => {
     )
   }
 
+  const handleReconnectWan = async () => {
+    const res = await reconnectRouterWan(settingsRef.current)
+    showToast(res.message)
+  }
+
+  const handleRebootRouter = async () => {
+    const res = await rebootRouterDevice(settingsRef.current)
+    showToast(res.message)
+  }
+
+  const handleExportBackup = async () => {
+    const data = await exportDashboardBackup(settingsRef.current)
+    if (!data) {
+      showToast('Failed to export backup from router.')
+      return
+    }
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `ruijie-rg-ma3036-backup-${new Date().toISOString().slice(0, 10)}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+    showToast('Dashboard backup downloaded.')
+  }
+
+  const handleImportBackup = async (backup: Record<string, unknown>) => {
+    const res = await importDashboardBackup(settingsRef.current, backup)
+    if (!res.ok) {
+      showToast(res.error || 'Backup restore failed.')
+      return
+    }
+    if (backup.settings && typeof backup.settings === 'object') {
+      const nextSettings = {
+        ...settingsRef.current,
+        ...(backup.settings as Partial<DashboardSettings>),
+      }
+      setSettings(nextSettings)
+      saveSettings(nextSettings)
+    }
+    await pollNow(true)
+    showToast('Backup restored to router & dashboard.')
+  }
+
   const onlineServerCount = snapshot.servers.filter((s) => s.status !== 'offline').length
   const onlineCameraCount = snapshot.cameras.filter((c) => c.status === 'online').length
 
@@ -489,6 +537,8 @@ export const App: React.FC = () => {
               snapshot={snapshot}
               routerUrl={settings.routerUrl}
               searchQuery={searchQuery}
+              onReconnectWan={handleReconnectWan}
+              onRebootRouter={handleRebootRouter}
             />
           )}
 
@@ -496,6 +546,8 @@ export const App: React.FC = () => {
             <SettingsView
               settings={settings}
               onUpdateSettings={handleUpdateSettings}
+              onExportBackup={handleExportBackup}
+              onImportBackup={handleImportBackup}
               source={snapshot.source}
               liveError={liveError}
             />
