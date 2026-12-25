@@ -71,7 +71,7 @@ local function run_cmd(cmd)
 	return trim(out)
 end
 
-local ARRAY_KEYS = { "storage", "interfaces", "clients", "processes", "logs", "servers", "cameras", "services", "tags", "thermalZones", "targets", "history", "wanEvents" }
+local ARRAY_KEYS = { "storage", "interfaces", "switchPorts", "clients", "processes", "logs", "servers", "cameras", "services", "tags", "thermalZones", "targets", "history", "wanEvents" }
 
 local function fix_empty_arrays(encoded)
 	for _, k in ipairs(ARRAY_KEYS) do
@@ -1397,6 +1397,65 @@ if action == "save_cameras" then
 	os.exit(0)
 end
 
+local function read_switch_ports()
+	local ports = {}
+	local raw = read_file("/tmp/portstatus")
+	if raw and raw ~= "" then
+		for line in raw:gmatch("[^\r\n]+") do
+			local id_s, attr, link_s, speed_s, duplex_s = line:match("^%s*(%d+)%s+(%S+)%s+(%d+)%s+(%d+)%s+(%d+)")
+			if id_s then
+				local id = tonumber(id_s)
+				local connected = (tonumber(link_s) == 1)
+				local speed = connected and (tonumber(speed_s) or 0) or 0
+				local duplex = (tonumber(duplex_s) == 1) and "full" or "half"
+				ports[#ports + 1] = {
+					id = id,
+					label = "Port " .. tostring(id),
+					role = attr or (id == 1 and "WAN" or "LAN"),
+					connected = connected,
+					speedMbps = speed,
+					duplex = connected and duplex or nil,
+				}
+			end
+		end
+	end
+
+	if #ports > 0 then
+		table.sort(ports, function(a, b) return a.id < b.id end)
+		return ports
+	end
+
+	-- Fallback via swconfig switch0 (WAN) + switch1 (LAN) if /tmp/portstatus is unavailable
+	local sw0 = run_cmd("swconfig dev switch0 show 2>/dev/null")
+	local wan_up = sw0:match("port:1%s+link:up") ~= nil
+	local wan_spd = tonumber(sw0:match("port:1%s+link:up%s+speed:(%d+)")) or 0
+	ports[#ports + 1] = {
+		id = 1,
+		label = "Port 1",
+		role = "WAN",
+		connected = wan_up,
+		speedMbps = wan_up and wan_spd or 0,
+		duplex = wan_up and "full" or nil,
+	}
+
+	local sw1 = run_cmd("swconfig dev switch1 show 2>/dev/null")
+	for idx = 1, 3 do
+		local pat = "port:" .. tostring(idx) .. "%s+link:(%S+)([^\r\n]*)"
+		local st, rest = sw1:match(pat)
+		local up = (st == "up")
+		local spd = up and (tonumber((rest or ""):match("speed:(%d+)")) or 0) or 0
+		ports[#ports + 1] = {
+			id = idx + 1,
+			label = "Port " .. tostring(idx + 1),
+			role = "LAN",
+			connected = up,
+			speedMbps = spd,
+			duplex = up and "full" or nil,
+		}
+	end
+	return ports
+end
+
 -- Overview payload
 local sys_info, sys_board, net_dump = {}, {}, {}
 if ok_ubus and ubus then
@@ -1500,6 +1559,7 @@ local payload = {
 	memory = read_memory(sys_info),
 	storage = read_storage(),
 	interfaces = ifaces,
+	switchPorts = read_switch_ports(),
 	clients = read_clients(),
 	processes = read_processes(cpu_cores),
 	logs = read_logs(),

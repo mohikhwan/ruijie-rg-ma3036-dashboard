@@ -101,6 +101,15 @@ export interface NetworkInterface {
   mac?: string
 }
 
+export interface SwitchPortInfo {
+  id: number
+  label: string
+  role: 'WAN' | 'LAN' | string
+  connected: boolean
+  speedMbps: number
+  duplex?: 'full' | 'half'
+}
+
 export interface DhcpClient {
   hostname: string
   ip: string
@@ -234,6 +243,7 @@ export interface DashboardSnapshot {
   memory: MemoryInfo
   storage: StorageMount[]
   interfaces: NetworkInterface[]
+  switchPorts?: SwitchPortInfo[]
   clients: DhcpClient[]
   processes: ProcessItem[]
   logs: SystemLogEntry[]

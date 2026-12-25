@@ -131,6 +131,7 @@ export function generateFallbackSnapshot(
     },
     storage: [],
     interfaces: [],
+    switchPorts: [],
     clients: [],
     processes: [],
     logs: [],

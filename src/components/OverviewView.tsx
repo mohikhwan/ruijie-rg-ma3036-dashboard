@@ -16,6 +16,7 @@ import {
   HardDrive,
   MapPin,
   MemoryStick,
+  Network,
   Plus,
   Radio,
   Server,
@@ -25,6 +26,7 @@ import {
   Terminal,
   Thermometer,
   Trash2,
+  Users,
   Zap,
 } from 'lucide-react'
 import type {
@@ -32,6 +34,7 @@ import type {
   DashboardSnapshot,
   IpCamera,
   QuickAppLink,
+  SwitchPortInfo,
   TelemetryPoint,
 } from '../types/dashboard'
 import {
@@ -54,6 +57,7 @@ interface OverviewViewProps {
   onToggleHideIp: () => void
   onReleaseRam: () => Promise<void>
   releasingRam: boolean
+  onOpenNetworkPage: () => void
   onOpenServersPage: () => void
   onInspectServer: (server: ArmMiniServer) => void
   onEditServer: (server: ArmMiniServer) => void
@@ -75,6 +79,30 @@ const APP_ICONS: Record<QuickAppLink['icon'], React.FC<{ className?: string }>> 
   luci: Settings2,
 }
 
+const Rj45PortIcon: React.FC<{ connected: boolean; size?: 'sm' | 'md' }> = ({
+  connected,
+  size = 'md',
+}) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="currentColor"
+    className={`${size === 'sm' ? 'h-3.5 w-3.5' : 'h-6 w-6'} ${
+      connected
+        ? 'text-sky-600 dark:text-sky-400'
+        : 'text-slate-400 dark:text-slate-500'
+    }`}
+    aria-hidden="true"
+  >
+    <path d="M9 4h6v2h2.5c.83 0 1.5.67 1.5 1.5v11c0 .83-.67 1.5-1.5 1.5h-11c-.83 0-1.5-.67-1.5-1.5v-11C5 6.67 5.67 6 6.5 6H9V4z" />
+  </svg>
+)
+
+function formatPortSpeed(port: SwitchPortInfo): string {
+  if (!port.connected || !port.speedMbps) return 'Down'
+  if (port.speedMbps >= 1000) return `${port.speedMbps / 1000} Gbps`
+  return `${port.speedMbps} Mbps`
+}
+
 export const OverviewView: React.FC<OverviewViewProps> = ({
   snapshot,
   history,
@@ -83,6 +111,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onToggleHideIp,
   onReleaseRam,
   releasingRam,
+  onOpenNetworkPage,
   onOpenServersPage,
   onInspectServer,
   onEditServer,
@@ -95,9 +124,25 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 }) => {
   const [copiedIp, setCopiedIp] = useState(false)
 
-  const { isp, system, memory, storage, interfaces, conntrack, servers, cameras = [] } = snapshot
+  const { isp, system, memory, storage, interfaces, conntrack, servers, cameras = [], clients = [] } = snapshot
   const wan = interfaces.find((i) => i.id === 'wan') ?? interfaces[0]
   const rootMount = storage[0]
+
+  const totalClientsCount = clients.length
+  const onlineClientsCount = clients.filter((c) => c.active).length
+  const idleClientsCount = Math.max(0, totalClientsCount - onlineClientsCount)
+  const wifiOnlineCount = clients.filter((c) => c.active && c.connectionType === 'wifi').length
+  const lanOnlineCount = clients.filter((c) => c.active && c.connectionType === 'lan').length
+
+  const switchPorts: SwitchPortInfo[] =
+    snapshot.switchPorts && snapshot.switchPorts.length > 0
+      ? snapshot.switchPorts
+      : [
+          { id: 1, label: 'Port 1', role: 'WAN', connected: wan?.status === 'up', speedMbps: wan?.status === 'up' ? 1000 : 0 },
+          { id: 2, label: 'Port 2', role: 'LAN', connected: false, speedMbps: 0 },
+          { id: 3, label: 'Port 3', role: 'LAN', connected: false, speedMbps: 0 },
+          { id: 4, label: 'Port 4', role: 'LAN', connected: false, speedMbps: 0 },
+        ]
 
   const memUsedPct = Math.round((memory.usedMb / Math.max(memory.totalMb, 1)) * 100)
   const memBufPct = Math.round((memory.bufferedMb / Math.max(memory.totalMb, 1)) * 100)
@@ -167,21 +212,22 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* HERO BENTO ROW: ISP + ROUTER SYSTEM */}
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-        {/* ISP & WAN Live Card */}
-        <section className="glass-panel rounded-3xl p-5 sm:p-6 xl:col-span-5 flex flex-col justify-between">
-          <div>
+      {/* HERO BENTO ROW: LEFT STACK (ISP + LAN CLIENTS + INTERFACE DETAILS) | RIGHT (OPENWRT GATEWAY) */}
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12 xl:items-stretch">
+        {/* Left Column Stack */}
+        <div className="flex flex-col gap-3.5 xl:col-span-5">
+          {/* 1. ISP & WAN Live Card */}
+          <section className="glass-panel rounded-3xl p-4 sm:p-5">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500/15 to-indigo-500/15 text-sky-600 ring-1 ring-sky-500/20 dark:text-sky-400">
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500/15 to-indigo-500/15 text-sky-600 ring-1 ring-sky-500/20 dark:text-sky-400">
                   <Globe className="h-5 w-5" />
                 </div>
                 <div>
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                  <span className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                     ISP &amp; WAN Uplink
                   </span>
-                  <h3 className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">
+                  <h3 className="text-sm font-semibold tracking-tight text-slate-900 dark:text-white sm:text-base">
                     {isp.provider}
                   </h3>
                 </div>
@@ -193,20 +239,20 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </div>
 
             {/* Public IP Highlight Box */}
-            <div className="glass-inset mt-4 flex items-center justify-between rounded-2xl px-4 py-3">
+            <div className="glass-inset mt-3.5 flex items-center justify-between rounded-2xl px-3.5 py-2.5">
               <div>
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                   Public IPv4
                 </div>
-                <div className="font-mono-tabular mt-0.5 text-lg font-semibold tracking-tight text-slate-900 dark:text-white">
+                <div className="font-mono-tabular mt-0.5 text-base font-semibold tracking-tight text-slate-900 dark:text-white sm:text-lg">
                   {hidePublicIp ? maskIp(isp.publicIp) : isp.publicIp}
                 </div>
               </div>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={onToggleHideIp}
-                  className="rounded-xl p-2 text-slate-500 transition-colors hover:bg-slate-900/5 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white"
+                  className="rounded-xl p-1.5 text-slate-500 transition-colors hover:bg-slate-900/5 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white"
                   title={hidePublicIp ? 'Show Public IP' : 'Mask Public IP'}
                 >
                   {hidePublicIp ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
@@ -214,7 +260,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 <button
                   type="button"
                   onClick={handleCopyIp}
-                  className="rounded-xl p-2 text-slate-500 transition-colors hover:bg-slate-900/5 hover:text-sky-600 dark:text-slate-400 dark:hover:bg-white/10"
+                  className="rounded-xl p-1.5 text-slate-500 transition-colors hover:bg-slate-900/5 hover:text-sky-600 dark:text-slate-400 dark:hover:bg-white/10"
                   title="Copy Public IP"
                 >
                   {copiedIp ? (
@@ -227,19 +273,19 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </div>
 
             {/* Region & Country pills */}
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-              <span className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900/[0.04] px-2.5 py-1 dark:bg-white/[0.06]">
-                <MapPin className="h-3.5 w-3.5 text-sky-500" />
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+              <span className="inline-flex items-center gap-1 rounded-xl bg-slate-900/[0.04] px-2.5 py-1 dark:bg-white/[0.06]">
+                <MapPin className="h-3 w-3 text-sky-500" />
                 {isp.region}, {isp.country}
               </span>
               {isp.asn && (
-                <span className="font-mono-tabular rounded-xl bg-slate-900/[0.04] px-2.5 py-1 text-[11px] text-slate-500 dark:bg-white/[0.06] dark:text-slate-400">
+                <span className="font-mono-tabular rounded-xl bg-slate-900/[0.04] px-2 py-1 text-slate-500 dark:bg-white/[0.06] dark:text-slate-400">
                   {isp.asn}
                 </span>
               )}
               {snapshot.ispHealth && (
                 <span
-                  className={`font-mono-tabular rounded-xl px-2.5 py-1 text-[11px] font-semibold ${
+                  className={`font-mono-tabular rounded-xl px-2 py-1 font-semibold ${
                     snapshot.ispHealth.packetLossPercent === 0
                       ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
                       : 'bg-rose-500/12 text-rose-700 dark:text-rose-300'
@@ -249,39 +295,176 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 </span>
               )}
               {wan && (
-                <span className="font-mono-tabular rounded-xl bg-slate-900/[0.04] px-2.5 py-1 text-[11px] text-slate-500 dark:bg-white/[0.06] dark:text-slate-400">
+                <span className="font-mono-tabular rounded-xl bg-slate-900/[0.04] px-2 py-1 text-slate-500 dark:bg-white/[0.06] dark:text-slate-400">
                   {wan.device} · {wan.protocol}
                 </span>
               )}
             </div>
-          </div>
 
-          {/* Live WAN Throughput Chart */}
-          <div className="mt-5 border-t border-slate-200/70 pt-4 dark:border-white/10">
-            <div className="mb-2 flex items-center justify-between text-xs">
-              <div className="flex items-center gap-4">
-                <span className="flex items-center gap-1 font-medium text-sky-600 dark:text-sky-400">
-                  <ArrowDown className="h-3.5 w-3.5" />
-                  <span className="font-mono-tabular font-semibold">
-                    {wan ? formatMbps(wan.rxMbps) : '0 Mbps'}
+            {/* Compact Live WAN Throughput Chart */}
+            <div className="mt-3.5 border-t border-slate-200/70 pt-3 dark:border-white/10">
+              <div className="mb-1.5 flex items-center justify-between text-xs">
+                <div className="flex items-center gap-3.5">
+                  <span className="flex items-center gap-1 font-medium text-sky-600 dark:text-sky-400">
+                    <ArrowDown className="h-3.5 w-3.5" />
+                    <span className="font-mono-tabular font-semibold">
+                      {wan ? formatMbps(wan.rxMbps) : '0 Mbps'}
+                    </span>
                   </span>
+                  <span className="flex items-center gap-1 font-medium text-indigo-600 dark:text-indigo-400">
+                    <ArrowUp className="h-3.5 w-3.5" />
+                    <span className="font-mono-tabular font-semibold">
+                      {wan ? formatMbps(wan.txMbps) : '0 Mbps'}
+                    </span>
+                  </span>
+                </div>
+                <span className="text-[11px] text-slate-400">Live WAN</span>
+              </div>
+              <DualThroughputChart rxValues={rxSeries} txValues={txSeries} height={50} />
+            </div>
+          </section>
+
+          {/* 2. LAN Clients Overview Card */}
+          <section className="glass-panel rounded-3xl p-4 sm:px-5 sm:py-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-500/12 text-indigo-600 dark:text-indigo-400">
+                  <Users className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                    LAN Clients
+                  </h3>
+                  <p className="font-mono-tabular text-[10.5px] text-slate-400">
+                    {wifiOnlineCount} WiFi · {lanOnlineCount} Wired online
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenNetworkPage}
+                className="inline-flex items-center gap-1 rounded-xl bg-slate-900/[0.04] px-2.5 py-1 text-[11px] font-semibold text-sky-600 transition-colors hover:bg-sky-500/12 dark:bg-white/[0.06] dark:text-sky-400"
+              >
+                Clients
+                <ArrowRight className="h-3 w-3" />
+              </button>
+            </div>
+
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              <div className="glass-inset rounded-2xl px-3 py-2 text-center">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  Total
+                </div>
+                <div className="font-mono-tabular mt-0.5 text-lg font-bold text-slate-900 dark:text-white">
+                  {totalClientsCount}
+                </div>
+              </div>
+
+              <div className="glass-inset rounded-2xl px-3 py-2 text-center">
+                <div className="flex items-center justify-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  Online
+                </div>
+                <div className="font-mono-tabular mt-0.5 text-lg font-bold text-emerald-600 dark:text-emerald-400">
+                  {onlineClientsCount}
+                </div>
+              </div>
+
+              <div className="glass-inset rounded-2xl px-3 py-2 text-center">
+                <div className="flex items-center justify-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+                  Idle
+                </div>
+                <div className="font-mono-tabular mt-0.5 text-lg font-bold text-slate-500 dark:text-slate-400">
+                  {idleClientsCount}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* 3. Interface Details (Physical Switch Ports) Card */}
+          <section className="glass-panel flex flex-1 flex-col justify-between rounded-3xl p-4 sm:px-5 sm:py-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-500/12 text-sky-600 dark:text-sky-400">
+                  <Network className="h-4 w-4" />
+                </div>
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                  Interface Details
+                </h3>
+              </div>
+
+              <div className="flex items-center gap-3 text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="flex h-5 w-5 items-center justify-center rounded-md border border-sky-400/60 bg-sky-500/10">
+                    <Rj45PortIcon connected={true} size="sm" />
+                  </span>
+                  Connected
                 </span>
-                <span className="flex items-center gap-1 font-medium text-indigo-600 dark:text-indigo-400">
-                  <ArrowUp className="h-3.5 w-3.5" />
-                  <span className="font-mono-tabular font-semibold">
-                    {wan ? formatMbps(wan.txMbps) : '0 Mbps'}
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="flex h-5 w-5 items-center justify-center rounded-md border border-slate-300/80 bg-slate-200/40 dark:border-white/15 dark:bg-white/[0.04]">
+                    <Rj45PortIcon connected={false} size="sm" />
                   </span>
+                  Disconnected
                 </span>
               </div>
-              <span className="text-[11px] text-slate-400">Live WAN</span>
             </div>
-            <DualThroughputChart rxValues={rxSeries} txValues={txSeries} height={74} />
-          </div>
-        </section>
 
-        {/* System Information Card (Reimagined from Screenshot) */}
-        <section className="glass-panel rounded-3xl p-5 sm:p-6 xl:col-span-7 flex flex-col justify-between">
-          <div>
+            <div className="mt-3 grid grid-cols-4 gap-2">
+              {switchPorts.map((port) => {
+                const isWan = port.role.toUpperCase() === 'WAN'
+                return (
+                  <div
+                    key={port.id}
+                    title={`${port.label} (${port.role}) · ${
+                      port.connected
+                        ? `${formatPortSpeed(port)}${port.duplex ? ` ${port.duplex}-duplex` : ''}`
+                        : 'Disconnected'
+                    }`}
+                    className="glass-inset flex flex-col items-center rounded-2xl px-1.5 py-2.5 text-center transition-colors hover:border-sky-400/40"
+                  >
+                    <div
+                      className={`flex h-10 w-10 items-center justify-center rounded-xl border transition-colors ${
+                        port.connected
+                          ? 'border-sky-400/60 bg-sky-500/12 shadow-xs shadow-sky-500/15 dark:border-sky-400/45 dark:bg-sky-400/15'
+                          : 'border-slate-300/70 bg-slate-200/40 dark:border-white/10 dark:bg-white/[0.04]'
+                      }`}
+                    >
+                      <Rj45PortIcon connected={port.connected} size="md" />
+                    </div>
+                    <div className="mt-1.5 text-[11px] font-semibold leading-tight text-slate-800 dark:text-slate-100">
+                      {port.label}
+                    </div>
+                    <span
+                      className={`mt-0.5 text-[9px] font-bold uppercase tracking-wider ${
+                        isWan
+                          ? 'text-sky-600 dark:text-sky-400'
+                          : 'text-slate-400 dark:text-slate-500'
+                      }`}
+                    >
+                      {isWan ? 'WAN' : port.role}
+                    </span>
+                    <span
+                      className={`font-mono-tabular mt-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                        port.connected
+                          ? port.speedMbps >= 1000
+                            ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-sky-500/12 text-sky-700 dark:text-sky-300'
+                          : 'bg-slate-200/60 text-slate-400 dark:bg-white/[0.06] dark:text-slate-500'
+                      }`}
+                    >
+                      {formatPortSpeed(port)}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+        </div>
+
+        {/* Right Column: System Information Card (Balanced with Left Stack) */}
+        <section className="glass-panel flex flex-col justify-between rounded-3xl p-5 sm:p-6 xl:col-span-7">
+          <div className="flex flex-1 flex-col">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
@@ -312,66 +495,66 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </div>
 
             {/* Clean Apple System-Settings Grid */}
-            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <div className="glass-inset rounded-2xl p-3.5">
-                <div className="text-[11px] text-slate-400 dark:text-slate-500">Firmware</div>
-                <div className="mt-1 text-sm font-semibold text-slate-900 dark:text-white">
+            <div className="mt-5 grid flex-1 grid-cols-2 gap-3.5 sm:grid-cols-3">
+              <div className="glass-inset flex flex-col justify-between rounded-2xl p-4">
+                <div className="text-[11px] font-medium text-slate-400 dark:text-slate-500">Firmware</div>
+                <div className="my-2 text-sm font-semibold leading-snug text-slate-900 dark:text-white">
                   {system.firmwareVersion}
                 </div>
-                <div className="font-mono-tabular mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="font-mono-tabular text-[11px] text-slate-500 dark:text-slate-400">
                   {system.targetPlatform}
                 </div>
               </div>
 
-              <div className="glass-inset rounded-2xl p-3.5">
-                <div className="text-[11px] text-slate-400 dark:text-slate-500">Kernel</div>
-                <div className="font-mono-tabular mt-1 text-sm font-semibold text-slate-900 dark:text-white">
+              <div className="glass-inset flex flex-col justify-between rounded-2xl p-4">
+                <div className="text-[11px] font-medium text-slate-400 dark:text-slate-500">Kernel</div>
+                <div className="font-mono-tabular my-2 text-base font-semibold text-slate-900 dark:text-white">
                   {system.kernelVersion}
                 </div>
-                <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                  {system.cpuCores}-Core ARM64
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {system.cpuCores}-Core ARM
                 </div>
               </div>
 
-              <div className="glass-inset rounded-2xl p-3.5">
-                <div className="flex items-center gap-1 text-[11px] text-slate-400 dark:text-slate-500">
+              <div className="glass-inset flex flex-col justify-between rounded-2xl p-4">
+                <div className="flex items-center gap-1 text-[11px] font-medium text-slate-400 dark:text-slate-500">
                   <Clock className="h-3 w-3" /> Uptime
                 </div>
-                <div className="font-mono-tabular mt-1 text-sm font-semibold text-emerald-600 dark:text-emerald-400">
+                <div className="font-mono-tabular my-2 text-sm font-semibold text-emerald-600 dark:text-emerald-400">
                   {formatUptime(system.uptimeSeconds)}
                 </div>
-                <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
                   Stable · 0 reboots
                 </div>
               </div>
 
-              <div className="glass-inset rounded-2xl p-3.5">
-                <div className="text-[11px] text-slate-400 dark:text-slate-500">Local Time</div>
-                <div className="font-mono-tabular mt-1 text-[13px] font-semibold text-slate-900 dark:text-white">
+              <div className="glass-inset flex flex-col justify-between rounded-2xl p-4">
+                <div className="text-[11px] font-medium text-slate-400 dark:text-slate-500">Local Time</div>
+                <div className="font-mono-tabular my-2 text-sm font-semibold text-slate-900 dark:text-white">
                   {system.localTime}
                 </div>
-                <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
                   WIB (UTC+7)
                 </div>
               </div>
 
-              <div className="glass-inset rounded-2xl p-3.5">
-                <div className="text-[11px] text-slate-400 dark:text-slate-500">Load Average</div>
-                <div className="font-mono-tabular mt-1 text-sm font-semibold text-slate-900 dark:text-white">
+              <div className="glass-inset flex flex-col justify-between rounded-2xl p-4">
+                <div className="text-[11px] font-medium text-slate-400 dark:text-slate-500">Load Average</div>
+                <div className="font-mono-tabular my-2 text-sm font-semibold text-slate-900 dark:text-white">
                   {system.loadAverage.map((n) => n.toFixed(2)).join(' · ')}
                 </div>
-                <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
                   1m · 5m · 15m
                 </div>
               </div>
 
-              <div className="glass-inset rounded-2xl p-3.5">
-                <div className="text-[11px] text-slate-400 dark:text-slate-500">Gateway IP</div>
-                <div className="font-mono-tabular mt-1 text-sm font-semibold text-slate-900 dark:text-white">
+              <div className="glass-inset flex flex-col justify-between rounded-2xl p-4">
+                <div className="text-[11px] font-medium text-slate-400 dark:text-slate-500">Gateway IP</div>
+                <div className="font-mono-tabular my-2 text-base font-semibold text-slate-900 dark:text-white">
                   {system.routerIp}
                 </div>
-                <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                  {snapshot.clients.length} active LAN clients
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {onlineClientsCount} online / {totalClientsCount} clients
                 </div>
               </div>
             </div>
@@ -394,7 +577,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     href={app.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="group glass-inset flex flex-col items-center rounded-2xl px-2 py-2.5 text-center transition-all hover:-translate-y-0.5 hover:border-sky-400/40 hover:bg-white/80 dark:hover:bg-white/10"
+                    className="group glass-inset flex flex-col items-center rounded-2xl px-2 py-3 text-center transition-all hover:-translate-y-0.5 hover:border-sky-400/40 hover:bg-white/80 dark:hover:bg-white/10"
                   >
                     <div
                       className={`flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br ${app.accent} text-white shadow-sm transition-transform group-hover:scale-105`}

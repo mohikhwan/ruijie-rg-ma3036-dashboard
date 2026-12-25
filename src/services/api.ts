@@ -273,6 +273,7 @@ export async function fetchDashboardSnapshot(
       memory: { ...fallback.memory, ...data.memory },
       storage: Array.isArray(data.storage) ? data.storage : [],
       interfaces: Array.isArray(data.interfaces) ? data.interfaces : [],
+      switchPorts: Array.isArray(data.switchPorts) ? data.switchPorts : [],
       clients: Array.isArray(data.clients) ? data.clients : [],
       processes: Array.isArray(data.processes) ? data.processes : [],
       logs: Array.isArray(data.logs) ? data.logs : [],

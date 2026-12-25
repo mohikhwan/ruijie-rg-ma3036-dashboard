@@ -552,6 +552,7 @@ export const App: React.FC = () => {
               }
               onReleaseRam={handleReleaseRam}
               releasingRam={releasingRam}
+              onOpenNetworkPage={() => setSection('network')}
               onOpenServersPage={() => setSection('servers')}
               onInspectServer={(srv) => {
                 setSelectedServer(srv)
