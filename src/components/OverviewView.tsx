@@ -4,6 +4,7 @@ import {
   ArrowDown,
   ArrowRight,
   ArrowUp,
+  Cable,
   Camera,
   Check,
   Clock,
@@ -14,6 +15,7 @@ import {
   FolderOpen,
   Globe,
   HardDrive,
+  Laptop,
   MapPin,
   MemoryStick,
   Network,
@@ -27,6 +29,7 @@ import {
   Thermometer,
   Trash2,
   Users,
+  Wifi,
   Zap,
 } from 'lucide-react'
 import type {
@@ -131,7 +134,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const totalClientsCount = clients.length
   const onlineClientsCount = clients.filter((c) => c.active).length
   const idleClientsCount = Math.max(0, totalClientsCount - onlineClientsCount)
-  const wifiOnlineCount = clients.filter((c) => c.active && c.connectionType === 'wifi').length
+  const onlineClientsPct =
+    totalClientsCount > 0 ? Math.round((onlineClientsCount / totalClientsCount) * 100) : 0
+  const wifi5gOnlineCount = clients.filter(
+    (c) => c.active && c.connectionType === 'wifi' && c.band === '5G'
+  ).length
+  const wifi24gOnlineCount = clients.filter(
+    (c) => c.active && c.connectionType === 'wifi' && c.band !== '5G'
+  ).length
   const lanOnlineCount = clients.filter((c) => c.active && c.connectionType === 'lan').length
 
   const switchPorts: SwitchPortInfo[] =
@@ -211,35 +221,35 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   }
 
   return (
-    <div className="space-y-5">
-      {/* HERO BENTO ROW: LEFT STACK (ISP + LAN CLIENTS + INTERFACE DETAILS) | RIGHT (OPENWRT GATEWAY) */}
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12 xl:items-stretch">
+    <div className="space-y-3.5 sm:space-y-5">
+      {/* HERO BENTO ROW: LEFT (ISP + LAN CLIENTS + INTERFACE DETAILS) | RIGHT (OPENWRT GATEWAY + 2x2 VITALS) */}
+      <div className="grid grid-cols-1 gap-3.5 sm:gap-5 xl:grid-cols-12 xl:items-stretch">
         {/* Left Column Stack */}
         <div className="flex flex-col gap-3.5 xl:col-span-5">
           {/* 1. ISP & WAN Live Card */}
           <section className="glass-panel rounded-3xl p-4 sm:p-5">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500/15 to-indigo-500/15 text-sky-600 ring-1 ring-sky-500/20 dark:text-sky-400">
+            <div className="flex items-start justify-between gap-2.5">
+              <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500/15 to-indigo-500/15 text-sky-600 ring-1 ring-sky-500/20 dark:text-sky-400">
                   <Globe className="h-5 w-5" />
                 </div>
-                <div>
-                  <span className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                <div className="min-w-0">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                     ISP &amp; WAN Uplink
                   </span>
-                  <h3 className="text-sm font-semibold tracking-tight text-slate-900 dark:text-white sm:text-base">
+                  <h3 className="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-white sm:text-base">
                     {isp.provider}
                   </h3>
                 </div>
               </div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/12 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-500/20 dark:text-emerald-300">
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-500/12 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-500/20 dark:text-emerald-300">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse-dot" />
                 {isp.latencyMs} ms
               </span>
             </div>
 
             {/* Public IP Highlight Box */}
-            <div className="glass-inset mt-3.5 flex items-center justify-between rounded-2xl px-3.5 py-2.5">
+            <div className="glass-inset mt-3 flex items-center justify-between rounded-2xl px-3.5 py-2.5">
               <div>
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                   Public IPv4
@@ -302,7 +312,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </div>
 
             {/* Compact Live WAN Throughput Chart */}
-            <div className="mt-3.5 border-t border-slate-200/70 pt-3 dark:border-white/10">
+            <div className="mt-3 border-t border-slate-200/70 pt-3 dark:border-white/10">
               <div className="mb-1.5 flex items-center justify-between text-xs">
                 <div className="flex items-center gap-3.5">
                   <span className="flex items-center gap-1 font-medium text-sky-600 dark:text-sky-400">
@@ -320,70 +330,102 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 </div>
                 <span className="text-[11px] text-slate-400">Live WAN</span>
               </div>
-              <DualThroughputChart rxValues={rxSeries} txValues={txSeries} height={50} />
+              <DualThroughputChart rxValues={rxSeries} txValues={txSeries} height={48} />
             </div>
           </section>
 
-          {/* 2. LAN Clients Overview Card */}
-          <section className="glass-panel rounded-3xl p-4 sm:px-5 sm:py-4">
+          {/* 2. LAN Clients Overview Card (Rich Visual Telemetry) */}
+          <section className="glass-panel rounded-3xl p-4 sm:p-5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-500/12 text-indigo-600 dark:text-indigo-400">
-                  <Users className="h-4 w-4" />
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500/15 to-sky-500/15 text-indigo-600 ring-1 ring-indigo-500/20 dark:text-indigo-400">
+                  <Users className="h-4.5 w-4.5" />
                 </div>
                 <div>
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                    LAN Clients
-                  </h3>
-                  <p className="font-mono-tabular text-[10.5px] text-slate-400">
-                    {wifiOnlineCount} WiFi · {lanOnlineCount} Wired online
-                  </p>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                      LAN Clients
+                    </h3>
+                    <span className="font-mono-tabular rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                      {onlineClientsPct}% active
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400">Connected WiFi &amp; wired devices</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={onOpenNetworkPage}
-                className="inline-flex items-center gap-1 rounded-xl bg-slate-900/[0.04] px-2.5 py-1 text-[11px] font-semibold text-sky-600 transition-colors hover:bg-sky-500/12 dark:bg-white/[0.06] dark:text-sky-400"
+                className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-slate-900/[0.04] px-2.5 py-1.5 text-[11px] font-semibold text-sky-600 transition-colors hover:bg-sky-500/12 dark:bg-white/[0.06] dark:text-sky-400"
               >
-                Clients
+                View All
                 <ArrowRight className="h-3 w-3" />
               </button>
             </div>
 
+            {/* 3 Tinted KPI Tiles */}
             <div className="mt-3 grid grid-cols-3 gap-2">
-              <div className="glass-inset rounded-2xl px-3 py-2 text-center">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  Total
+              <div className="glass-inset rounded-2xl px-3 py-2.5">
+                <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  <span>Total</span>
+                  <Laptop className="h-3 w-3 text-slate-400" />
                 </div>
-                <div className="font-mono-tabular mt-0.5 text-lg font-bold text-slate-900 dark:text-white">
+                <div className="font-mono-tabular mt-1 text-xl font-bold leading-none text-slate-900 dark:text-white">
                   {totalClientsCount}
                 </div>
+                <div className="mt-1 text-[10px] text-slate-400">Devices</div>
               </div>
 
-              <div className="glass-inset rounded-2xl px-3 py-2 text-center">
-                <div className="flex items-center justify-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                  Online
+              <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.07] px-3 py-2.5 dark:border-emerald-400/20 dark:bg-emerald-500/[0.09]">
+                <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                  <span>Online</span>
+                  <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse-dot" />
                 </div>
-                <div className="font-mono-tabular mt-0.5 text-lg font-bold text-emerald-600 dark:text-emerald-400">
+                <div className="font-mono-tabular mt-1 text-xl font-bold leading-none text-emerald-600 dark:text-emerald-400">
                   {onlineClientsCount}
                 </div>
+                <div className="mt-1 text-[10px] text-emerald-700/70 dark:text-emerald-300/70">Active now</div>
               </div>
 
-              <div className="glass-inset rounded-2xl px-3 py-2 text-center">
-                <div className="flex items-center justify-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
-                  Idle
+              <div className="glass-inset rounded-2xl px-3 py-2.5">
+                <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  <span>Idle</span>
+                  <span className="h-2 w-2 rounded-full bg-slate-300 dark:bg-slate-600" />
                 </div>
-                <div className="font-mono-tabular mt-0.5 text-lg font-bold text-slate-500 dark:text-slate-400">
+                <div className="font-mono-tabular mt-1 text-xl font-bold leading-none text-slate-500 dark:text-slate-300">
                   {idleClientsCount}
                 </div>
+                <div className="mt-1 text-[10px] text-slate-400">Offline / sleep</div>
+              </div>
+            </div>
+
+            {/* Active Share Bar + Connection Breakdown */}
+            <div className="mt-3">
+              <div className="flex h-2 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-white/10">
+                <div
+                  className="rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-500"
+                  style={{ width: `${onlineClientsPct}%` }}
+                />
+              </div>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 text-[10.5px]">
+                <span className="inline-flex items-center gap-1 rounded-lg bg-sky-500/10 px-2 py-0.5 font-mono-tabular font-medium text-sky-700 dark:text-sky-300">
+                  <Wifi className="h-3 w-3" />
+                  5G: {wifi5gOnlineCount}
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-lg bg-cyan-500/10 px-2 py-0.5 font-mono-tabular font-medium text-cyan-700 dark:text-cyan-300">
+                  <Wifi className="h-3 w-3" />
+                  2.4G: {wifi24gOnlineCount}
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-lg bg-indigo-500/10 px-2 py-0.5 font-mono-tabular font-medium text-indigo-700 dark:text-indigo-300">
+                  <Cable className="h-3 w-3" />
+                  Wired: {lanOnlineCount}
+                </span>
               </div>
             </div>
           </section>
 
           {/* 3. Interface Details (Physical Switch Ports) Card */}
-          <section className="glass-panel flex flex-1 flex-col justify-between rounded-3xl p-4 sm:px-5 sm:py-4">
+          <section className="glass-panel flex flex-1 flex-col justify-between rounded-3xl p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-500/12 text-sky-600 dark:text-sky-400">
@@ -394,15 +436,15 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 </h3>
               </div>
 
-              <div className="flex items-center gap-3 text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-md border border-sky-400/60 bg-sky-500/10">
+              <div className="flex items-center gap-2.5 text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                <span className="inline-flex items-center gap-1">
+                  <span className="flex h-4.5 w-4.5 items-center justify-center rounded-md border border-sky-400/60 bg-sky-500/10">
                     <Rj45PortIcon connected={true} size="sm" />
                   </span>
                   Connected
                 </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-md border border-slate-300/80 bg-slate-200/40 dark:border-white/15 dark:bg-white/[0.04]">
+                <span className="inline-flex items-center gap-1">
+                  <span className="flex h-4.5 w-4.5 items-center justify-center rounded-md border border-slate-300/80 bg-slate-200/40 dark:border-white/15 dark:bg-white/[0.04]">
                     <Rj45PortIcon connected={false} size="sm" />
                   </span>
                   Disconnected
@@ -424,7 +466,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     className="glass-inset flex flex-col items-center rounded-2xl px-1.5 py-2.5 text-center transition-colors hover:border-sky-400/40"
                   >
                     <div
-                      className={`flex h-10 w-10 items-center justify-center rounded-xl border transition-colors ${
+                      className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-colors ${
                         port.connected
                           ? 'border-sky-400/60 bg-sky-500/12 shadow-xs shadow-sky-500/15 dark:border-sky-400/45 dark:bg-sky-400/15'
                           : 'border-slate-300/70 bg-slate-200/40 dark:border-white/10 dark:bg-white/[0.04]'
@@ -445,7 +487,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       {isWan ? 'WAN' : port.role}
                     </span>
                     <span
-                      className={`font-mono-tabular mt-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                      className={`font-mono-tabular mt-1 rounded-md px-1.5 py-0.5 text-[9.5px] font-semibold ${
                         port.connected
                           ? port.speedMbps >= 1000
                             ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
@@ -462,20 +504,21 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </section>
         </div>
 
-        {/* Right Column: System Information Card (Balanced with Left Stack) */}
-        <section className="glass-panel flex flex-col justify-between rounded-3xl p-5 sm:p-6 xl:col-span-7">
-          <div className="flex flex-1 flex-col">
-            <div className="flex flex-wrap items-start justify-between gap-3">
+        {/* Right Column Stack: OpenWrt Gateway (Natural Compact Height) + 2x2 Vital Telemetry Cards */}
+        <div className="flex flex-col gap-3.5 xl:col-span-7">
+          {/* OpenWrt Gateway Card */}
+          <section className="glass-panel rounded-3xl p-4 sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-2.5">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                  <span className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                     OpenWrt Gateway
                   </span>
                   <span className="rounded-full bg-sky-500/12 px-2 py-0.5 font-mono-tabular text-[10px] font-semibold text-sky-700 dark:text-sky-300">
                     {system.targetPlatform}
                   </span>
                 </div>
-                <h3 className="mt-0.5 text-lg font-semibold tracking-tight text-slate-900 dark:text-white">
+                <h3 className="mt-0.5 text-base font-semibold tracking-tight text-slate-900 dark:text-white sm:text-lg">
                   {system.model}{' '}
                   <span className="font-normal text-slate-400 dark:text-slate-500">
                     · {system.hostname}
@@ -487,290 +530,296 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 type="button"
                 onClick={onReleaseRam}
                 disabled={releasingRam}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-medium text-white shadow-sm transition-all hover:bg-slate-800 active:scale-[0.98] disabled:opacity-60 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-medium text-white shadow-sm transition-all hover:bg-slate-800 active:scale-[0.98] disabled:opacity-60 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 {releasingRam ? 'Releasing...' : 'Release RAM'}
               </button>
             </div>
 
-            {/* Clean Apple System-Settings Grid */}
-            <div className="mt-5 grid flex-1 grid-cols-2 gap-3.5 sm:grid-cols-3">
-              <div className="glass-inset flex flex-col justify-between rounded-2xl p-4">
-                <div className="text-[11px] font-medium text-slate-400 dark:text-slate-500">Firmware</div>
-                <div className="my-2 text-sm font-semibold leading-snug text-slate-900 dark:text-white">
+            {/* Compact Apple System-Settings Grid (Zero vertical stretching) */}
+            <div className="mt-3.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+              <div className="glass-inset rounded-2xl p-3">
+                <div className="text-[10.5px] text-slate-400 dark:text-slate-500">Firmware</div>
+                <div className="mt-0.5 text-[13px] font-semibold leading-snug text-slate-900 dark:text-white">
                   {system.firmwareVersion}
                 </div>
-                <div className="font-mono-tabular text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="font-mono-tabular mt-0.5 text-[10.5px] text-slate-500 dark:text-slate-400">
                   {system.targetPlatform}
                 </div>
               </div>
 
-              <div className="glass-inset flex flex-col justify-between rounded-2xl p-4">
-                <div className="text-[11px] font-medium text-slate-400 dark:text-slate-500">Kernel</div>
-                <div className="font-mono-tabular my-2 text-base font-semibold text-slate-900 dark:text-white">
+              <div className="glass-inset rounded-2xl p-3">
+                <div className="text-[10.5px] text-slate-400 dark:text-slate-500">Kernel</div>
+                <div className="font-mono-tabular mt-0.5 text-sm font-semibold text-slate-900 dark:text-white">
                   {system.kernelVersion}
                 </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="mt-0.5 text-[10.5px] text-slate-500 dark:text-slate-400">
                   {system.cpuCores}-Core ARM
                 </div>
               </div>
 
-              <div className="glass-inset flex flex-col justify-between rounded-2xl p-4">
-                <div className="flex items-center gap-1 text-[11px] font-medium text-slate-400 dark:text-slate-500">
+              <div className="glass-inset rounded-2xl p-3">
+                <div className="flex items-center gap-1 text-[10.5px] text-slate-400 dark:text-slate-500">
                   <Clock className="h-3 w-3" /> Uptime
                 </div>
-                <div className="font-mono-tabular my-2 text-sm font-semibold text-emerald-600 dark:text-emerald-400">
+                <div className="font-mono-tabular mt-0.5 text-[13px] font-semibold text-emerald-600 dark:text-emerald-400">
                   {formatUptime(system.uptimeSeconds)}
                 </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="mt-0.5 text-[10.5px] text-slate-500 dark:text-slate-400">
                   Stable · 0 reboots
                 </div>
               </div>
 
-              <div className="glass-inset flex flex-col justify-between rounded-2xl p-4">
-                <div className="text-[11px] font-medium text-slate-400 dark:text-slate-500">Local Time</div>
-                <div className="font-mono-tabular my-2 text-sm font-semibold text-slate-900 dark:text-white">
+              <div className="glass-inset rounded-2xl p-3">
+                <div className="text-[10.5px] text-slate-400 dark:text-slate-500">Local Time</div>
+                <div className="font-mono-tabular mt-0.5 text-[12.5px] font-semibold text-slate-900 dark:text-white">
                   {system.localTime}
                 </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="mt-0.5 text-[10.5px] text-slate-500 dark:text-slate-400">
                   WIB (UTC+7)
                 </div>
               </div>
 
-              <div className="glass-inset flex flex-col justify-between rounded-2xl p-4">
-                <div className="text-[11px] font-medium text-slate-400 dark:text-slate-500">Load Average</div>
-                <div className="font-mono-tabular my-2 text-sm font-semibold text-slate-900 dark:text-white">
+              <div className="glass-inset rounded-2xl p-3">
+                <div className="text-[10.5px] text-slate-400 dark:text-slate-500">Load Average</div>
+                <div className="font-mono-tabular mt-0.5 text-[13px] font-semibold text-slate-900 dark:text-white">
                   {system.loadAverage.map((n) => n.toFixed(2)).join(' · ')}
                 </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="mt-0.5 text-[10.5px] text-slate-500 dark:text-slate-400">
                   1m · 5m · 15m
                 </div>
               </div>
 
-              <div className="glass-inset flex flex-col justify-between rounded-2xl p-4">
-                <div className="text-[11px] font-medium text-slate-400 dark:text-slate-500">Gateway IP</div>
-                <div className="font-mono-tabular my-2 text-base font-semibold text-slate-900 dark:text-white">
+              <div className="glass-inset rounded-2xl p-3">
+                <div className="text-[10.5px] text-slate-400 dark:text-slate-500">Gateway IP</div>
+                <div className="font-mono-tabular mt-0.5 text-sm font-semibold text-slate-900 dark:text-white">
                   {system.routerIp}
                 </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="mt-0.5 text-[10.5px] text-slate-500 dark:text-slate-400">
                   {onlineClientsCount} online / {totalClientsCount} clients
                 </div>
               </div>
             </div>
-          </div>
 
-          {/* macOS Style Quick Services Dock */}
-          <div className="mt-5 border-t border-slate-200/70 pt-4 dark:border-white/10">
-            <div className="mb-2.5 flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                Router Services &amp; Shortcuts
-              </span>
-              <span className="text-[11px] text-slate-400">Quick Launch Shortcuts</span>
-            </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-              {quickApps.map((app) => {
-                const Icon = APP_ICONS[app.icon] || Sparkles
-                return (
-                  <a
-                    key={app.id}
-                    href={app.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="group glass-inset flex flex-col items-center rounded-2xl px-2 py-3 text-center transition-all hover:-translate-y-0.5 hover:border-sky-400/40 hover:bg-white/80 dark:hover:bg-white/10"
-                  >
-                    <div
-                      className={`flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br ${app.accent} text-white shadow-sm transition-transform group-hover:scale-105`}
-                    >
-                      <Icon className="h-4 w-4" />
-                    </div>
-                    <span className="mt-1.5 line-clamp-1 text-[11px] font-semibold text-slate-800 dark:text-slate-200">
-                      {app.name}
-                    </span>
-                    <span className="line-clamp-1 text-[9.5px] text-slate-400">{app.subtitle}</span>
-                  </a>
-                )
-              })}
-            </div>
-          </div>
-        </section>
-      </div>
-
-      {/* 4 VITAL TELEMETRY CARDS */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {/* CPU */}
-        <div className="glass-panel glass-panel-hover rounded-3xl p-5">
-          <div className="flex items-center justify-between">
-            <span className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-              <Cpu className="h-4 w-4 text-sky-500" />
-              CPU Usage
-            </span>
-            <span className="font-mono-tabular text-[11px] text-slate-400">
-              {system.cpuCores} cores
-            </span>
-          </div>
-          <div className="mt-2 flex items-baseline justify-between">
-            <span className="font-mono-tabular text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">
-              {system.cpuUsagePercent}%
-            </span>
-            <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
-              {system.cpuUsagePercent < 50 ? 'Smooth' : system.cpuUsagePercent < 80 ? 'Busy' : 'Heavy'}
-            </span>
-          </div>
-          <div className="mt-3">
-            <Sparkline values={cpuSeries} color="#0ea5e9" max={100} height={38} />
-          </div>
-        </div>
-
-        {/* Temperature */}
-        <div className="glass-panel glass-panel-hover rounded-3xl p-5">
-          <div className="flex items-center justify-between">
-            <span className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-              <Thermometer className="h-4 w-4 text-amber-500" />
-              SoC Temperature
-            </span>
-            <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                tempInfo.tone === 'emerald'
-                  ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
-                  : tempInfo.tone === 'amber'
-                  ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300'
-                  : 'bg-rose-500/12 text-rose-700 dark:text-rose-300'
-              }`}
-            >
-              {tempInfo.label}
-            </span>
-          </div>
-          <div className="mt-2 flex items-baseline justify-between">
-            <span className="font-mono-tabular text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">
-              {system.temperatureC}°C
-            </span>
-            <span className="text-[11px] text-slate-400">
-              {system.thermalZones && system.thermalZones.length > 1
-                ? `${system.thermalZones.length} sensors`
-                : 'thermal_zone0'}
-            </span>
-          </div>
-          {system.thermalZones && system.thermalZones.length > 1 && (
-            <div className="mt-2 flex flex-wrap gap-1">
-              {system.thermalZones.map((z) => (
-                <span
-                  key={z.id}
-                  className="rounded-lg bg-slate-900/[0.04] px-1.5 py-0.5 font-mono-tabular text-[10px] font-medium text-slate-600 dark:bg-white/[0.06] dark:text-slate-300"
-                >
-                  {z.label} {z.tempC}°
+            {/* macOS Style Quick Services Dock */}
+            <div className="mt-3.5 border-t border-slate-200/70 pt-3.5 dark:border-white/10">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                  Router Services &amp; Shortcuts
                 </span>
-              ))}
-            </div>
-          )}
-          <div className="mt-3">
-            <Sparkline
-              values={tempSeries}
-              color={tempInfo.tone === 'rose' ? '#f43f5e' : '#f59e0b'}
-              min={35}
-              max={85}
-              height={38}
-            />
-          </div>
-        </div>
-
-        {/* Memory */}
-        <div className="glass-panel glass-panel-hover rounded-3xl p-5 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-                <MemoryStick className="h-4 w-4 text-indigo-500" />
-                Memory (RAM)
-              </span>
-              <span className="font-mono-tabular text-[11px] text-slate-400">
-                {formatMb(memory.totalMb)}
-              </span>
-            </div>
-            <div className="mt-2 flex items-baseline justify-between">
-              <span className="font-mono-tabular text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">
-                {memUsedPct}%
-              </span>
-              <span className="font-mono-tabular text-xs text-slate-500 dark:text-slate-400">
-                {formatMb(memory.usedMb)} used
-              </span>
-            </div>
-          </div>
-
-          <div className="mt-4">
-            <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-white/10">
-              <div
-                className="bg-indigo-500 transition-all duration-500"
-                style={{ width: `${memUsedPct}%` }}
-                title={`Used: ${memory.usedMb} MB`}
-              />
-              <div
-                className="bg-sky-400 transition-all duration-500"
-                style={{ width: `${memCachePct}%` }}
-                title={`Cached: ${memory.cachedMb} MB`}
-              />
-              <div
-                className="bg-teal-400 transition-all duration-500"
-                style={{ width: `${memBufPct}%` }}
-                title={`Buffered: ${memory.bufferedMb} MB`}
-              />
-            </div>
-            <div className="mt-2.5 flex items-center justify-between text-[10.5px] text-slate-500 dark:text-slate-400">
-              <span className="flex items-center gap-1">
-                <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
-                Used
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="h-1.5 w-1.5 rounded-full bg-sky-400" />
-                Cache {memory.cachedMb}M
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="h-1.5 w-1.5 rounded-full bg-slate-300 dark:bg-white/25" />
-                Free {memory.freeMb}M
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Conntrack & Storage */}
-        <div className="glass-panel glass-panel-hover rounded-3xl p-5 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-                <HardDrive className="h-4 w-4 text-emerald-500" />
-                Connections &amp; Disk
-              </span>
-              <span className="font-mono-tabular text-[11px] text-slate-400">
-                {Math.round((conntrack.active / conntrack.max) * 100)}% table
-              </span>
-            </div>
-            <div className="mt-2 flex items-baseline justify-between">
-              <span className="font-mono-tabular text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">
-                {conntrack.active.toLocaleString()}
-              </span>
-              <span className="font-mono-tabular text-xs text-slate-400">
-                / {conntrack.max.toLocaleString()}
-              </span>
-            </div>
-          </div>
-
-          {rootMount && (
-            <div className="mt-4">
-              <div className="mb-1.5 flex items-center justify-between text-[11px]">
-                <span className="text-slate-500 dark:text-slate-400">
-                  Root <span className="font-mono-tabular">({rootMount.mount})</span>
-                </span>
-                <span className="font-mono-tabular font-medium text-slate-700 dark:text-slate-200">
-                  {rootMount.usedGb} / {rootMount.totalGb} GB
-                </span>
+                <span className="text-[10.5px] text-slate-400">Quick Launch</span>
               </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-white/10">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-500"
-                  style={{ width: `${rootMount.percent}%` }}
+              <div className="grid grid-cols-4 gap-2 sm:grid-cols-7">
+                {quickApps.map((app) => {
+                  const Icon = APP_ICONS[app.icon] || Sparkles
+                  return (
+                    <a
+                      key={app.id}
+                      href={app.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="group glass-inset flex flex-col items-center rounded-2xl px-1.5 py-2 text-center transition-all hover:-translate-y-0.5 hover:border-sky-400/40 hover:bg-white/80 dark:hover:bg-white/10"
+                    >
+                      <div
+                        className={`flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br ${app.accent} text-white shadow-sm transition-transform group-hover:scale-105`}
+                      >
+                        <Icon className="h-4 w-4" />
+                      </div>
+                      <span className="mt-1 line-clamp-1 text-[10.5px] font-semibold text-slate-800 dark:text-slate-200">
+                        {app.name}
+                      </span>
+                      <span className="hidden line-clamp-1 text-[9px] text-slate-400 sm:block">
+                        {app.subtitle}
+                      </span>
+                    </a>
+                  )
+                })}
+              </div>
+            </div>
+          </section>
+
+          {/* 4 VITAL TELEMETRY CARDS (2x2 Grid — Balanced with Left Column) */}
+          <div className="grid flex-1 grid-cols-2 gap-3 sm:gap-3.5">
+            {/* CPU */}
+            <div className="glass-panel glass-panel-hover flex flex-col justify-between rounded-3xl p-3.5 sm:p-4">
+              <div>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+                    <Cpu className="h-3.5 w-3.5 text-sky-500" />
+                    CPU Usage
+                  </span>
+                  <span className="font-mono-tabular text-[10.5px] text-slate-400">
+                    {system.cpuCores} cores
+                  </span>
+                </div>
+                <div className="mt-1.5 flex items-baseline justify-between">
+                  <span className="font-mono-tabular text-2xl font-semibold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+                    {system.cpuUsagePercent}%
+                  </span>
+                  <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                    {system.cpuUsagePercent < 50 ? 'Smooth' : system.cpuUsagePercent < 80 ? 'Busy' : 'Heavy'}
+                  </span>
+                </div>
+              </div>
+              <div className="mt-2.5">
+                <Sparkline values={cpuSeries} color="#0ea5e9" max={100} height={34} />
+              </div>
+            </div>
+
+            {/* Temperature */}
+            <div className="glass-panel glass-panel-hover flex flex-col justify-between rounded-3xl p-3.5 sm:p-4">
+              <div>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+                    <Thermometer className="h-3.5 w-3.5 text-amber-500" />
+                    SoC Temp
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      tempInfo.tone === 'emerald'
+                        ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                        : tempInfo.tone === 'amber'
+                        ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300'
+                        : 'bg-rose-500/12 text-rose-700 dark:text-rose-300'
+                    }`}
+                  >
+                    {tempInfo.label}
+                  </span>
+                </div>
+                <div className="mt-1.5 flex items-baseline justify-between">
+                  <span className="font-mono-tabular text-2xl font-semibold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+                    {system.temperatureC}°C
+                  </span>
+                  <span className="hidden text-[10.5px] text-slate-400 sm:inline">
+                    {system.thermalZones && system.thermalZones.length > 1
+                      ? `${system.thermalZones.length} sensors`
+                      : 'zone0'}
+                  </span>
+                </div>
+                {system.thermalZones && system.thermalZones.length > 1 && (
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {system.thermalZones.map((z) => (
+                      <span
+                        key={z.id}
+                        className="rounded-md bg-slate-900/[0.04] px-1.5 py-0.5 font-mono-tabular text-[9.5px] font-medium text-slate-600 dark:bg-white/[0.06] dark:text-slate-300"
+                      >
+                        {z.label.split(' ')[0]} {z.tempC}°
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div className="mt-2">
+                <Sparkline
+                  values={tempSeries}
+                  color={tempInfo.tone === 'rose' ? '#f43f5e' : '#f59e0b'}
+                  min={35}
+                  max={85}
+                  height={28}
                 />
               </div>
             </div>
-          )}
+
+            {/* Memory */}
+            <div className="glass-panel glass-panel-hover flex flex-col justify-between rounded-3xl p-3.5 sm:p-4">
+              <div>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+                    <MemoryStick className="h-3.5 w-3.5 text-indigo-500" />
+                    Memory
+                  </span>
+                  <span className="font-mono-tabular text-[10.5px] text-slate-400">
+                    {formatMb(memory.totalMb)}
+                  </span>
+                </div>
+                <div className="mt-1.5 flex items-baseline justify-between">
+                  <span className="font-mono-tabular text-2xl font-semibold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+                    {memUsedPct}%
+                  </span>
+                  <span className="font-mono-tabular text-[11px] text-slate-500 dark:text-slate-400">
+                    {formatMb(memory.usedMb)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-2.5">
+                <div className="flex h-2 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-white/10">
+                  <div
+                    className="bg-indigo-500 transition-all duration-500"
+                    style={{ width: `${memUsedPct}%` }}
+                    title={`Used: ${memory.usedMb} MB`}
+                  />
+                  <div
+                    className="bg-sky-400 transition-all duration-500"
+                    style={{ width: `${memCachePct}%` }}
+                    title={`Cached: ${memory.cachedMb} MB`}
+                  />
+                  <div
+                    className="bg-teal-400 transition-all duration-500"
+                    style={{ width: `${memBufPct}%` }}
+                    title={`Buffered: ${memory.bufferedMb} MB`}
+                  />
+                </div>
+                <div className="mt-2 flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
+                  <span className="flex items-center gap-1">
+                    <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
+                    Used
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <span className="h-1.5 w-1.5 rounded-full bg-sky-400" />
+                    Cache {memory.cachedMb}M
+                  </span>
+                  <span className="hidden items-center gap-1 sm:flex">
+                    <span className="h-1.5 w-1.5 rounded-full bg-slate-300 dark:bg-white/25" />
+                    Free {memory.freeMb}M
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Conntrack & Storage */}
+            <div className="glass-panel glass-panel-hover flex flex-col justify-between rounded-3xl p-3.5 sm:p-4">
+              <div>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+                    <HardDrive className="h-3.5 w-3.5 text-emerald-500" />
+                    Conntrack
+                  </span>
+                  <span className="font-mono-tabular text-[10.5px] text-slate-400">
+                    {Math.round((conntrack.active / conntrack.max) * 100)}% table
+                  </span>
+                </div>
+                <div className="mt-1.5 flex items-baseline justify-between">
+                  <span className="font-mono-tabular text-2xl font-semibold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+                    {conntrack.active.toLocaleString()}
+                  </span>
+                  <span className="font-mono-tabular text-[11px] text-slate-400">
+                    / {conntrack.max.toLocaleString()}
+                  </span>
+                </div>
+              </div>
+
+              {rootMount && (
+                <div className="mt-2.5">
+                  <div className="mb-1 flex items-center justify-between text-[10px]">
+                    <span className="text-slate-500 dark:text-slate-400">
+                      Root <span className="font-mono-tabular">({rootMount.mount})</span>
+                    </span>
+                    <span className="font-mono-tabular font-medium text-slate-700 dark:text-slate-200">
+                      {rootMount.usedGb}/{rootMount.totalGb} GB
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-white/10">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-500"
+                      style={{ width: `${rootMount.percent}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       </div>
 
