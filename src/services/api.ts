@@ -2,9 +2,11 @@ import type {
   ArmMiniServer,
   DashboardSettings,
   DashboardSnapshot,
+  IpCamera,
 } from '../types/dashboard'
 import {
   DEFAULT_SETTINGS,
+  INITIAL_CAMERAS,
   INITIAL_SERVERS,
   generateFallbackSnapshot,
   triggerFallbackRamRelease,
@@ -12,6 +14,7 @@ import {
 
 const SETTINGS_STORAGE_KEY = 'ruijie_dashboard_settings_v1'
 const SERVERS_STORAGE_KEY = 'ruijie_dashboard_servers_v1'
+const CAMERAS_STORAGE_KEY = 'ruijie_dashboard_cameras_v1'
 
 function getDefaultRouterOrigin(): string {
   if (typeof window !== 'undefined') {
@@ -97,6 +100,40 @@ export function loadLocalServers(): ArmMiniServer[] {
 export function saveLocalServers(servers: ArmMiniServer[]): void {
   try {
     localStorage.setItem(SERVERS_STORAGE_KEY, JSON.stringify(servers))
+  } catch {
+    // Ignore
+  }
+}
+
+function normalizeCamera(cam: IpCamera): IpCamera {
+  return {
+    ...cam,
+    rtspPort: Number(cam.rtspPort || 554),
+    httpPort: Number(cam.httpPort || 80),
+    rtspPath: cam.rtspPath || '/stream1',
+    protocol: cam.protocol || 'rtsp',
+    status: cam.status === 'online' ? 'online' : 'offline',
+    latencyMs: Number(cam.latencyMs || 0),
+    tags: Array.isArray(cam.tags) ? cam.tags : [],
+  }
+}
+
+export function loadLocalCameras(): IpCamera[] {
+  try {
+    const raw = localStorage.getItem(CAMERAS_STORAGE_KEY)
+    if (!raw) return INITIAL_CAMERAS
+    const parsed = JSON.parse(raw) as IpCamera[]
+    return Array.isArray(parsed) && parsed.length > 0
+      ? parsed.map(normalizeCamera)
+      : INITIAL_CAMERAS
+  } catch {
+    return INITIAL_CAMERAS
+  }
+}
+
+export function saveLocalCameras(cameras: IpCamera[]): void {
+  try {
+    localStorage.setItem(CAMERAS_STORAGE_KEY, JSON.stringify(cameras))
   } catch {
     // Ignore
   }
@@ -195,7 +232,8 @@ export async function logoutFromRouter(settings: DashboardSettings): Promise<voi
 
 export async function fetchDashboardSnapshot(
   settings: DashboardSettings,
-  localServers: ArmMiniServer[]
+  localServers: ArmMiniServer[],
+  localCameras: IpCamera[] = []
 ): Promise<{ snapshot: DashboardSnapshot; liveError?: string; unauthorized?: boolean }> {
   const base = getApiBase(settings)
 
@@ -206,7 +244,7 @@ export async function fetchDashboardSnapshot(
 
     if (res.status === 401) {
       return {
-        snapshot: generateFallbackSnapshot(localServers),
+        snapshot: generateFallbackSnapshot(localServers, localCameras),
         unauthorized: true,
         liveError: 'Authentication required',
       }
@@ -221,7 +259,7 @@ export async function fetchDashboardSnapshot(
       throw new Error('Invalid OpenWrt API payload')
     }
 
-    const fallback = generateFallbackSnapshot(localServers)
+    const fallback = generateFallbackSnapshot(localServers, localCameras)
     const merged: DashboardSnapshot = {
       ...fallback,
       ...data,
@@ -238,15 +276,72 @@ export async function fetchDashboardSnapshot(
       servers: Array.isArray(data.servers)
         ? data.servers.map(normalizeServer)
         : localServers.map(normalizeServer),
+      cameras: Array.isArray(data.cameras)
+        ? data.cameras.map(normalizeCamera)
+        : localCameras.map(normalizeCamera),
     }
 
     return { snapshot: merged }
   } catch (err) {
     const reason = err instanceof Error ? err.message : 'Unreachable'
     return {
-      snapshot: generateFallbackSnapshot(localServers),
+      snapshot: generateFallbackSnapshot(localServers, localCameras),
       liveError: reason,
     }
+  }
+}
+
+export async function persistCamerasToBackend(
+  settings: DashboardSettings,
+  cameras: IpCamera[]
+): Promise<{ savedToRouter: boolean }> {
+  saveLocalCameras(cameras)
+
+  const base = getApiBase(settings)
+  try {
+    const res = await fetchWithTimeout(
+      `${base}?action=save_cameras`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(cameras),
+      },
+      3000
+    )
+    return { savedToRouter: res.ok }
+  } catch {
+    return { savedToRouter: false }
+  }
+}
+
+export async function pingIpAddress(
+  settings: DashboardSettings,
+  ip: string
+): Promise<{ reachable: boolean; latencyMs: number; message: string }> {
+  const base = getApiBase(settings)
+  try {
+    const res = await fetchWithTimeout(
+      `${base}?action=ping_server&ip=${encodeURIComponent(ip)}`,
+      {},
+      3500
+    )
+    if (res.ok) {
+      const json = (await res.json()) as { reachable: boolean; latencyMs: number }
+      return {
+        reachable: Boolean(json.reachable),
+        latencyMs: Number(json.latencyMs || 0),
+        message: json.reachable
+          ? `Reply from ${ip} in ${json.latencyMs} ms`
+          : `${ip} did not respond to ICMP ping`,
+      }
+    }
+  } catch {
+    // Fall through
+  }
+  return {
+    reachable: false,
+    latencyMs: 0,
+    message: `${ip} unreachable`,
   }
 }
 

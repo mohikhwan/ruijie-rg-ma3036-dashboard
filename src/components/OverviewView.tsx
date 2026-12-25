@@ -4,6 +4,7 @@ import {
   ArrowDown,
   ArrowRight,
   ArrowUp,
+  Camera,
   Check,
   Clock,
   Copy,
@@ -15,6 +16,7 @@ import {
   HardDrive,
   MapPin,
   MemoryStick,
+  Plus,
   Radio,
   Server,
   Settings2,
@@ -28,6 +30,7 @@ import {
 import type {
   ArmMiniServer,
   DashboardSnapshot,
+  IpCamera,
   QuickAppLink,
   TelemetryPoint,
 } from '../types/dashboard'
@@ -40,6 +43,7 @@ import {
 } from '../utils/format'
 import { DualThroughputChart, Sparkline } from './Charts'
 import { ServerCard } from './ServerCard'
+import { CameraCard } from './CameraCard'
 
 interface OverviewViewProps {
   snapshot: DashboardSnapshot
@@ -53,6 +57,10 @@ interface OverviewViewProps {
   onInspectServer: (server: ArmMiniServer) => void
   onEditServer: (server: ArmMiniServer) => void
   onReorderServers: (fromId: string, toId: string) => void
+  onOpenCamerasPage: (openAdd?: boolean) => void
+  onInspectCamera: (camera: IpCamera) => void
+  onEditCamera: (camera: IpCamera) => void
+  onReorderCameras: (fromId: string, toId: string) => void
   searchQuery: string
 }
 
@@ -78,13 +86,19 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onInspectServer,
   onEditServer,
   onReorderServers,
+  onOpenCamerasPage,
+  onInspectCamera,
+  onEditCamera,
+  onReorderCameras,
   searchQuery,
 }) => {
   const [copiedIp, setCopiedIp] = useState(false)
   const [draggedId, setDraggedId] = useState<string | null>(null)
   const [dragOverId, setDragOverId] = useState<string | null>(null)
+  const [draggedCamId, setDraggedCamId] = useState<string | null>(null)
+  const [dragOverCamId, setDragOverCamId] = useState<string | null>(null)
 
-  const { isp, system, memory, storage, interfaces, conntrack, servers } = snapshot
+  const { isp, system, memory, storage, interfaces, conntrack, servers, cameras = [] } = snapshot
   const wan = interfaces.find((i) => i.id === 'wan') ?? interfaces[0]
   const rootMount = storage[0]
 
@@ -118,6 +132,21 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       srv.role.toLowerCase().includes(q) ||
       tags.some((t) => t.toLowerCase().includes(q)) ||
       services.some((svc) => svc.name.toLowerCase().includes(q) || String(svc.port).includes(q))
+    )
+  })
+
+  const onlineCameras = cameras.filter((c) => c.status === 'online')
+  const filteredCameras = cameras.filter((cam) => {
+    if (!searchQuery.trim()) return true
+    const q = searchQuery.toLowerCase()
+    const tags = Array.isArray(cam.tags) ? cam.tags : []
+    return (
+      cam.name.toLowerCase().includes(q) ||
+      cam.location.toLowerCase().includes(q) ||
+      cam.ip.includes(q) ||
+      cam.brand.toLowerCase().includes(q) ||
+      cam.model.toLowerCase().includes(q) ||
+      tags.some((t) => t.toLowerCase().includes(q))
     )
   })
 
@@ -595,6 +624,106 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             />
           ))}
         </div>
+      </section>
+
+      {/* IP CAMERAS OVERVIEW SECTION */}
+      <section className="space-y-4">
+        <div className="glass-panel flex flex-col gap-3.5 rounded-3xl p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4">
+          <div className="flex items-start gap-3 sm:items-center">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500/15 to-cyan-500/15 text-sky-600 ring-1 ring-sky-500/20 dark:text-sky-400">
+              <Camera className="h-5 w-5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-[15px] font-semibold tracking-tight text-slate-900 dark:text-white sm:text-base">
+                  IP Cameras (CCTV)
+                </h3>
+                <span className="shrink-0 whitespace-nowrap rounded-full bg-emerald-500/12 px-2.5 py-0.5 font-mono-tabular text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  {onlineCameras.length}/{cameras.length} Online
+                </span>
+              </div>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                LAN CCTV streams, RTSP endpoints &amp; live camera status
+                {filteredCameras.length > 1 && (
+                  <span className="ml-2 hidden text-[11px] text-slate-400 sm:inline">
+                    · Drag cards to reorder
+                  </span>
+                )}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onOpenCamerasPage(false)}
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200/90 bg-white/80 px-3.5 py-2 text-xs font-semibold text-slate-700 transition-all hover:border-sky-400/50 hover:text-sky-600 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/10 sm:w-auto"
+          >
+            Manage Cameras
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        {filteredCameras.length === 0 ? (
+          <div className="glass-panel flex flex-col items-center justify-between gap-3 rounded-3xl px-5 py-6 text-center sm:flex-row sm:text-left">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-slate-900/[0.04] text-slate-500 dark:bg-white/[0.06] dark:text-slate-400">
+                <Camera className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                  {cameras.length === 0 ? 'No IP cameras configured yet' : 'No cameras match your search'}
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {cameras.length === 0
+                    ? 'Add LAN CCTV cameras to monitor online status, latency, RTSP URLs, and snapshots.'
+                    : 'Clear the search filter to see all cameras.'}
+                </p>
+              </div>
+            </div>
+            {cameras.length === 0 && (
+              <button
+                type="button"
+                onClick={() => onOpenCamerasPage(true)}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-sky-500"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add IP Camera
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {filteredCameras.map((cam) => (
+              <CameraCard
+                key={cam.id}
+                camera={cam}
+                onSelect={onInspectCamera}
+                onEdit={onEditCamera}
+                draggable={filteredCameras.length > 1}
+                isDragging={draggedCamId === cam.id}
+                isDragOver={dragOverCamId === cam.id}
+                onDragStart={(id) => setDraggedCamId(id)}
+                onDragOver={(_, id) => {
+                  if (draggedCamId && draggedCamId !== id) setDragOverCamId(id)
+                }}
+                onDragLeave={(id) => {
+                  if (dragOverCamId === id) setDragOverCamId(null)
+                }}
+                onDrop={(targetId) => {
+                  if (draggedCamId && draggedCamId !== targetId) {
+                    onReorderCameras(draggedCamId, targetId)
+                  }
+                  setDraggedCamId(null)
+                  setDragOverCamId(null)
+                }}
+                onDragEnd={() => {
+                  setDraggedCamId(null)
+                  setDragOverCamId(null)
+                }}
+              />
+            ))}
+          </div>
+        )}
       </section>
     </div>
   )

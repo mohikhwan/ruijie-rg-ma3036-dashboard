@@ -1,6 +1,7 @@
 import React from 'react'
 import {
   Activity,
+  Camera,
   Cpu,
   ExternalLink,
   HardDrive,
@@ -24,6 +25,8 @@ interface SidebarProps {
   firmwareVersion?: string
   onlineServers: number
   totalServers: number
+  onlineCameras: number
+  totalCameras: number
   source: 'live' | 'fallback'
   mobileOpen: boolean
   onCloseMobile: () => void
@@ -36,10 +39,11 @@ const NAV_ITEMS: {
   id: NavSection
   label: string
   icon: React.FC<{ className?: string }>
-  badgeKey?: 'servers'
+  badgeKey?: 'servers' | 'cameras'
 }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'servers', label: 'Mini Servers', icon: Server, badgeKey: 'servers' },
+  { id: 'cameras', label: 'IP Cameras', icon: Camera, badgeKey: 'cameras' },
   { id: 'network', label: 'Network & Clients', icon: Network },
   { id: 'system', label: 'System & Logs', icon: Activity },
   { id: 'settings', label: 'Connection', icon: Settings },
@@ -53,6 +57,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   firmwareVersion,
   onlineServers,
   totalServers,
+  onlineCameras,
+  totalCameras,
   source,
   mobileOpen,
   onCloseMobile,
@@ -146,6 +152,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }`}
                   >
                     {onlineServers}/{totalServers}
+                  </span>
+                )}
+                {item.badgeKey === 'cameras' && (
+                  <span
+                    className={`font-mono-tabular rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                      isActive
+                        ? 'bg-sky-500/15 text-sky-700 dark:bg-sky-400/20 dark:text-sky-200'
+                        : 'bg-slate-200/70 text-slate-600 dark:bg-white/10 dark:text-slate-300'
+                    }`}
+                  >
+                    {onlineCameras}/{totalCameras}
                   </span>
                 )}
               </button>

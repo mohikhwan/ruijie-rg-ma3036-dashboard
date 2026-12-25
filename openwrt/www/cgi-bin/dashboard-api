@@ -9,6 +9,7 @@ local ok_nixio, nixio_fs = pcall(require, "nixio.fs")
 pcall(function() cjson.encode_empty_table_as_object(false) end)
 
 local SERVERS_FILE = "/etc/dashboard/servers.json"
+local CAMERAS_FILE = "/etc/dashboard/cameras.json"
 local ISP_CACHE_FILE = "/tmp/dashboard-isp.json"
 local NET_STATE_FILE = "/tmp/dashboard-net.json"
 local CPU_STATE_FILE = "/tmp/dashboard-cpu.json"
@@ -58,7 +59,7 @@ local function run_cmd(cmd)
 	return trim(out)
 end
 
-local ARRAY_KEYS = { "storage", "interfaces", "clients", "processes", "logs", "servers", "services", "tags" }
+local ARRAY_KEYS = { "storage", "interfaces", "clients", "processes", "logs", "servers", "cameras", "services", "tags" }
 
 local function fix_empty_arrays(encoded)
 	for _, k in ipairs(ARRAY_KEYS) do
@@ -640,6 +641,51 @@ local function probe_servers_parallel(servers)
 	return results
 end
 
+local function probe_cameras_parallel(cameras)
+	if not cameras or #cameras == 0 then return {} end
+
+	local tag = tostring(os.time()) .. "_" .. tostring(math.random(1000, 9999))
+	local prefix = "/tmp/dash_cam_" .. tag .. "_"
+	local cmds = {}
+
+	for i, cam in ipairs(cameras) do
+		local ip = cam.ip or ""
+		if ip:match("^[0-9%.]+$") then
+			local fping = prefix .. i .. ".ping"
+			cmds[#cmds + 1] = string.format("(ping -c 1 -W 1 %s > %s 2>/dev/null) &", ip, fping)
+		end
+	end
+
+	if #cmds > 0 then
+		os.execute(table.concat(cmds, " ") .. " wait")
+	end
+
+	local now_iso = run_cmd("date -u +%Y-%m-%dT%H:%M:%SZ")
+	local results = {}
+
+	for i, cam in ipairs(cameras) do
+		local out = shallow_copy(cam)
+		local ip = cam.ip or ""
+		local fping = prefix .. i .. ".ping"
+		if ip:match("^[0-9%.]+$") then
+			local p_out = read_file(fping) or ""
+			local ms = p_out:match("time=([0-9%.]+)")
+			if ms then
+				out.status = "online"
+				out.latencyMs = tonumber(string.format("%.1f", tonumber(ms)))
+				out.lastSeen = now_iso
+			else
+				out.status = "offline"
+				out.latencyMs = 0
+			end
+		end
+		os.remove(fping)
+		results[#results + 1] = out
+	end
+
+	return results
+end
+
 -- Main CGI dispatcher
 local method = os.getenv("REQUEST_METHOD") or "GET"
 if method == "OPTIONS" then
@@ -747,6 +793,20 @@ if action == "save_servers" then
 	os.exit(0)
 end
 
+if action == "save_cameras" then
+	local len = tonumber(os.getenv("CONTENT_LENGTH") or "0") or 0
+	local body = len > 0 and (io.stdin:read(len) or "") or ""
+	local ok, parsed = pcall(cjson.decode, body)
+	if not ok or type(parsed) ~= "table" then
+		send_json({ ok = false, error = "Invalid JSON body" }, "400 Bad Request")
+		os.exit(0)
+	end
+	os.execute("mkdir -p /etc/dashboard")
+	write_file(CAMERAS_FILE, fix_empty_arrays(body))
+	send_json({ ok = true, count = #parsed })
+	os.exit(0)
+end
+
 -- Overview payload
 local sys_info, sys_board, net_dump = {}, {}, {}
 if ok_ubus and ubus then
@@ -800,6 +860,8 @@ local ct_active = tonumber(trim(read_file("/proc/sys/net/netfilter/nf_conntrack_
 local ct_max = tonumber(trim(read_file("/proc/sys/net/netfilter/nf_conntrack_max") or "16384")) or 16384
 local saved_servers = read_json(SERVERS_FILE) or {}
 local probed_servers = probe_servers_parallel(saved_servers)
+local saved_cameras = read_json(CAMERAS_FILE) or {}
+local probed_cameras = probe_cameras_parallel(saved_cameras)
 
 local model_name = sys_board.model or "Ruijie RG-MA3036"
 if model_name:find("IPQ5018") and read_file("/etc/config/rg_firewall") then
@@ -836,6 +898,7 @@ local payload = {
 		max = ct_max,
 	},
 	servers = probed_servers,
+	cameras = probed_cameras,
 }
 
 send_json(payload)

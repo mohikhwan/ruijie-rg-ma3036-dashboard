@@ -2,6 +2,7 @@ import type {
   ArmMiniServer,
   DashboardSettings,
   DashboardSnapshot,
+  IpCamera,
   QuickAppLink,
 } from '../types/dashboard'
 
@@ -79,12 +80,16 @@ export const DEFAULT_SETTINGS: DashboardSettings = {
 }
 
 export const INITIAL_SERVERS: ArmMiniServer[] = []
+export const INITIAL_CAMERAS: IpCamera[] = []
 
 export function triggerFallbackRamRelease(): number {
   return 0
 }
 
-export function generateFallbackSnapshot(savedServers: ArmMiniServer[]): DashboardSnapshot {
+export function generateFallbackSnapshot(
+  savedServers: ArmMiniServer[],
+  savedCameras: IpCamera[] = []
+): DashboardSnapshot {
   const now = new Date()
   const pad = (n: number) => String(n).padStart(2, '0')
   const localTime = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(
@@ -134,5 +139,6 @@ export function generateFallbackSnapshot(savedServers: ArmMiniServer[]): Dashboa
       max: 16384,
     },
     servers: savedServers,
+    cameras: savedCameras,
   }
 }

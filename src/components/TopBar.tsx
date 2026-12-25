@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
+  Camera,
   ExternalLink,
   Laptop,
   LogOut,
@@ -17,6 +18,7 @@ import {
 import type {
   ArmMiniServer,
   DashboardSnapshot,
+  IpCamera,
   NavSection,
   QuickAppLink,
 } from '../types/dashboard'
@@ -38,6 +40,7 @@ interface TopBarProps {
   quickApps: QuickAppLink[]
   onSelectSection: (section: NavSection) => void
   onInspectServer: (server: ArmMiniServer) => void
+  onInspectCamera: (camera: IpCamera) => void
   onLogout: () => void
   username?: string
 }
@@ -50,6 +53,10 @@ const SECTION_META: Record<NavSection, { title: string; subtitle: string }> = {
   servers: {
     title: 'Mini Servers (ArmLogin)',
     subtitle: 'LAN mini server node fleet health, metrics & services',
+  },
+  cameras: {
+    title: 'IP Cameras (CCTV)',
+    subtitle: 'LAN IP cameras, RTSP/ONVIF streams & live reachability',
   },
   network: {
     title: 'Network & Connected Clients',
@@ -82,6 +89,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   quickApps,
   onSelectSection,
   onInspectServer,
+  onInspectCamera,
   onLogout,
   username,
 }) => {
@@ -123,7 +131,16 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   const searchResults = useMemo(() => {
     if (!trimmedQuery) {
-      return { servers: [], clients: [], interfaces: [], processes: [], logs: [], apps: [], total: 0 }
+      return {
+        servers: [],
+        cameras: [],
+        clients: [],
+        interfaces: [],
+        processes: [],
+        logs: [],
+        apps: [],
+        total: 0,
+      }
     }
     const servers = snapshot.servers
       .filter((s) => {
@@ -141,6 +158,20 @@ export const TopBar: React.FC<TopBarProps> = ({
               svc.name.toLowerCase().includes(trimmedQuery) ||
               String(svc.port).includes(trimmedQuery)
           )
+        )
+      })
+      .slice(0, 5)
+
+    const cameras = (snapshot.cameras ?? [])
+      .filter((c) => {
+        const tags = Array.isArray(c.tags) ? c.tags : []
+        return (
+          c.name.toLowerCase().includes(trimmedQuery) ||
+          c.location.toLowerCase().includes(trimmedQuery) ||
+          c.ip.toLowerCase().includes(trimmedQuery) ||
+          c.brand.toLowerCase().includes(trimmedQuery) ||
+          c.model.toLowerCase().includes(trimmedQuery) ||
+          tags.some((t) => t.toLowerCase().includes(trimmedQuery))
         )
       })
       .slice(0, 5)
@@ -191,13 +222,14 @@ export const TopBar: React.FC<TopBarProps> = ({
 
     const total =
       servers.length +
+      cameras.length +
       clients.length +
       interfaces.length +
       processes.length +
       logs.length +
       apps.length
 
-    return { servers, clients, interfaces, processes, logs, apps, total }
+    return { servers, cameras, clients, interfaces, processes, logs, apps, total }
   }, [trimmedQuery, snapshot, quickApps])
 
   const showResults = dropdownOpen && trimmedQuery.length > 0
@@ -402,6 +434,40 @@ export const TopBar: React.FC<TopBarProps> = ({
                     </span>
                     <span className="shrink-0 text-[10.5px] text-slate-400">
                       {srv.tempC}°C · {srv.status}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {searchResults.cameras.length > 0 && (
+            <div className="mb-2.5">
+              <div className="mb-1 px-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                IP Cameras
+              </div>
+              <div className="space-y-1">
+                {searchResults.cameras.map((cam) => (
+                  <button
+                    key={cam.id}
+                    type="button"
+                    onClick={() => {
+                      onInspectCamera(cam)
+                      setDropdownOpen(false)
+                    }}
+                    className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors hover:bg-sky-500/10"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Camera className="h-3.5 w-3.5 shrink-0 text-sky-500" />
+                      <span className="truncate font-semibold text-slate-800 dark:text-slate-100">
+                        {cam.name}
+                      </span>
+                      <span className="font-mono-tabular shrink-0 text-[11px] text-sky-600 dark:text-sky-400">
+                        {cam.ip}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-[10.5px] text-slate-400">
+                      {cam.location || cam.brand} · {cam.status}
                     </span>
                   </button>
                 ))}

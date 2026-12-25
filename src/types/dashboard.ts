@@ -1,4 +1,4 @@
-export type NavSection = 'overview' | 'servers' | 'network' | 'system' | 'settings'
+export type NavSection = 'overview' | 'servers' | 'cameras' | 'network' | 'system' | 'settings'
 
 export interface IspInfo {
   publicIp: string
@@ -137,6 +137,31 @@ export interface ArmMiniServer {
   notes?: string
 }
 
+export type CameraProtocol = 'rtsp' | 'onvif' | 'http'
+export type CameraStatus = 'online' | 'offline'
+
+export interface IpCamera {
+  id: string
+  name: string
+  location: string
+  ip: string
+  brand: string
+  model: string
+  rtspPort: number
+  rtspPath: string
+  httpPort: number
+  snapshotUrl?: string
+  webUrl?: string
+  username?: string
+  resolution?: string
+  protocol: CameraProtocol
+  status: CameraStatus
+  latencyMs: number
+  lastSeen: string
+  tags: string[]
+  notes?: string
+}
+
 export interface QuickAppLink {
   id: string
   name: string
@@ -163,6 +188,7 @@ export interface DashboardSnapshot {
     max: number
   }
   servers: ArmMiniServer[]
+  cameras: IpCamera[]
 }
 
 export interface DashboardSettings {

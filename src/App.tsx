@@ -3,17 +3,21 @@ import type {
   ArmMiniServer,
   DashboardSettings,
   DashboardSnapshot,
+  IpCamera,
   NavSection,
   TelemetryPoint,
 } from './types/dashboard'
 import {
   checkAuthStatus,
   fetchDashboardSnapshot,
+  loadLocalCameras,
   loadLocalServers,
   loadSettings,
   loginToRouter,
   logoutFromRouter,
+  persistCamerasToBackend,
   persistServersToBackend,
+  pingIpAddress,
   pingMiniServer,
   releaseRouterRam,
   saveSettings,
@@ -24,6 +28,7 @@ import { Sidebar } from './components/Sidebar'
 import { TopBar } from './components/TopBar'
 import { OverviewView } from './components/OverviewView'
 import { MiniServersView } from './components/MiniServersView'
+import { CamerasView } from './components/CamerasView'
 import { NetworkView } from './components/NetworkView'
 import { SystemView } from './components/SystemView'
 import { SettingsView } from './components/SettingsView'
@@ -39,8 +44,9 @@ export const App: React.FC = () => {
   const [section, setSection] = useState<NavSection>('overview')
   const [settings, setSettings] = useState<DashboardSettings>(() => loadSettings())
   const [servers, setServers] = useState<ArmMiniServer[]>(() => loadLocalServers())
+  const [cameras, setCameras] = useState<IpCamera[]>(() => loadLocalCameras())
   const [snapshot, setSnapshot] = useState<DashboardSnapshot>(() =>
-    generateFallbackSnapshot(loadLocalServers())
+    generateFallbackSnapshot(loadLocalServers(), loadLocalCameras())
   )
   const [history, setHistory] = useState<TelemetryPoint[]>([])
   const [liveError, setLiveError] = useState<string | undefined>()
@@ -51,6 +57,9 @@ export const App: React.FC = () => {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [selectedServer, setSelectedServer] = useState<ArmMiniServer | null>(null)
   const [editServerRequest, setEditServerRequest] = useState<ArmMiniServer | null>(null)
+  const [selectedCamera, setSelectedCamera] = useState<IpCamera | null>(null)
+  const [editCameraRequest, setEditCameraRequest] = useState<IpCamera | null>(null)
+  const [openAddCameraRequest, setOpenAddCameraRequest] = useState(false)
 
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
@@ -62,9 +71,12 @@ export const App: React.FC = () => {
 
   const serversRef = useRef(servers)
   serversRef.current = servers
+  const camerasRef = useRef(cameras)
+  camerasRef.current = cameras
   const settingsRef = useRef(settings)
   settingsRef.current = settings
   const serverMutationVersionRef = useRef(0)
+  const cameraMutationVersionRef = useRef(0)
 
   useEffect(() => {
     const root = document.documentElement
@@ -85,9 +97,11 @@ export const App: React.FC = () => {
   const pollNow = useCallback(async () => {
     setIsRefreshing(true)
     const versionBefore = serverMutationVersionRef.current
+    const camVersionBefore = cameraMutationVersionRef.current
     const { snapshot: next, liveError: err, unauthorized } = await fetchDashboardSnapshot(
       settingsRef.current,
-      serversRef.current
+      serversRef.current,
+      camerasRef.current
     )
 
     if (unauthorized) {
@@ -104,14 +118,23 @@ export const App: React.FC = () => {
       mergedServers = serversRef.current.map((localSrv) => liveById.get(localSrv.id) ?? localSrv)
     }
 
+    let mergedCameras = next.cameras
+    if (next.source === 'live' && cameraMutationVersionRef.current !== camVersionBefore) {
+      const liveCamById = new Map(next.cameras.map((c) => [c.id, c]))
+      mergedCameras = camerasRef.current.map((localCam) => liveCamById.get(localCam.id) ?? localCam)
+    }
+
     const finalSnapshot =
-      mergedServers === next.servers ? next : { ...next, servers: mergedServers }
+      mergedServers === next.servers && mergedCameras === next.cameras
+        ? next
+        : { ...next, servers: mergedServers, cameras: mergedCameras }
 
     setSnapshot(finalSnapshot)
     setLiveError(err)
 
     if (finalSnapshot.source === 'live') {
       setServers(finalSnapshot.servers)
+      setCameras(finalSnapshot.cameras)
       const wan = finalSnapshot.interfaces.find((i) => i.id === 'wan') ?? finalSnapshot.interfaces[0]
       const memPct = Math.round(
         (finalSnapshot.memory.usedMb / Math.max(finalSnapshot.memory.totalMb, 1)) * 100
@@ -132,6 +155,11 @@ export const App: React.FC = () => {
     setSelectedServer((curr) => {
       if (!curr) return null
       return finalSnapshot.servers.find((s) => s.id === curr.id) ?? curr
+    })
+
+    setSelectedCamera((curr) => {
+      if (!curr) return null
+      return finalSnapshot.cameras.find((c) => c.id === curr.id) ?? curr
     })
 
     setIsRefreshing(false)
@@ -240,7 +268,53 @@ export const App: React.FC = () => {
     )
   }
 
+  const handleSaveCamera = async (cam: IpCamera) => {
+    const exists = cameras.some((item) => item.id === cam.id)
+    const nextCameras = exists
+      ? cameras.map((item) => (item.id === cam.id ? cam : item))
+      : [...cameras, cam]
+    cameraMutationVersionRef.current += 1
+    setCameras(nextCameras)
+    setSnapshot((prev) => ({ ...prev, cameras: nextCameras }))
+    const { savedToRouter } = await persistCamerasToBackend(settings, nextCameras)
+    showToast(
+      savedToRouter
+        ? `Saved ${cam.name} to OpenWrt (/etc/dashboard/cameras.json).`
+        : `Saved ${cam.name} locally.`
+    )
+  }
+
+  const handleDeleteCamera = async (id: string) => {
+    const removed = cameras.find((c) => c.id === id)
+    const nextCameras = cameras.filter((c) => c.id !== id)
+    cameraMutationVersionRef.current += 1
+    setCameras(nextCameras)
+    setSnapshot((prev) => ({ ...prev, cameras: nextCameras }))
+    await persistCamerasToBackend(settings, nextCameras)
+    if (removed) showToast(`Removed ${removed.name} from IP cameras.`)
+  }
+
+  const handleReorderCameras = async (fromId: string, toId: string) => {
+    const current = camerasRef.current
+    const fromIdx = current.findIndex((c) => c.id === fromId)
+    const toIdx = current.findIndex((c) => c.id === toId)
+    if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return
+
+    const nextCameras = [...current]
+    const [moved] = nextCameras.splice(fromIdx, 1)
+    nextCameras.splice(toIdx, 0, moved)
+
+    cameraMutationVersionRef.current += 1
+    setCameras(nextCameras)
+    setSnapshot((prev) => ({ ...prev, cameras: nextCameras }))
+    const { savedToRouter } = await persistCamerasToBackend(settingsRef.current, nextCameras)
+    showToast(
+      savedToRouter ? 'Camera order saved to router.' : 'Camera order updated locally.'
+    )
+  }
+
   const onlineServerCount = snapshot.servers.filter((s) => s.status !== 'offline').length
+  const onlineCameraCount = snapshot.cameras.filter((c) => c.status === 'online').length
 
   if (authState === 'checking') {
     return (
@@ -275,6 +349,8 @@ export const App: React.FC = () => {
         firmwareVersion={snapshot.system.firmwareVersion}
         onlineServers={onlineServerCount}
         totalServers={snapshot.servers.length}
+        onlineCameras={onlineCameraCount}
+        totalCameras={snapshot.cameras.length}
         source={snapshot.source}
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
@@ -305,6 +381,10 @@ export const App: React.FC = () => {
               setSelectedServer(srv)
               setSection('servers')
             }}
+            onInspectCamera={(cam) => {
+              setSelectedCamera(cam)
+              setSection('cameras')
+            }}
             onLogout={() => void handleLogout()}
             username={authUser}
           />
@@ -330,6 +410,19 @@ export const App: React.FC = () => {
                 setSection('servers')
               }}
               onReorderServers={(fromId, toId) => void handleReorderServers(fromId, toId)}
+              onOpenCamerasPage={(openAdd) => {
+                if (openAdd) setOpenAddCameraRequest(true)
+                setSection('cameras')
+              }}
+              onInspectCamera={(cam) => {
+                setSelectedCamera(cam)
+                setSection('cameras')
+              }}
+              onEditCamera={(cam) => {
+                setEditCameraRequest(cam)
+                setSection('cameras')
+              }}
+              onReorderCameras={(fromId, toId) => void handleReorderCameras(fromId, toId)}
               searchQuery={searchQuery}
             />
           )}
@@ -345,6 +438,23 @@ export const App: React.FC = () => {
               onDeleteServer={handleDeleteServer}
               onReorderServers={(fromId, toId) => void handleReorderServers(fromId, toId)}
               onPingServer={(srv) => pingMiniServer(settings, srv)}
+              searchQuery={searchQuery}
+            />
+          )}
+
+          {section === 'cameras' && (
+            <CamerasView
+              cameras={snapshot.cameras}
+              selectedCamera={selectedCamera}
+              initialEditCamera={editCameraRequest}
+              openAddOnMount={openAddCameraRequest}
+              onClearOpenAdd={() => setOpenAddCameraRequest(false)}
+              onClearInitialEdit={() => setEditCameraRequest(null)}
+              onSelectCamera={setSelectedCamera}
+              onSaveCamera={handleSaveCamera}
+              onDeleteCamera={handleDeleteCamera}
+              onReorderCameras={(fromId, toId) => void handleReorderCameras(fromId, toId)}
+              onPingCamera={(cam) => pingIpAddress(settings, cam.ip)}
               searchQuery={searchQuery}
             />
           )}
