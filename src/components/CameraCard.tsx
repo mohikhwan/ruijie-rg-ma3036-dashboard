@@ -71,6 +71,9 @@ export const CameraCard: React.FC<CameraCardProps> = ({
   const rtspUrl = buildRtspUrl(cam)
   const webUrl = buildCameraWebUrl(cam)
   const tags = Array.isArray(cam.tags) ? cam.tags : []
+  const isOnline = cam.status === 'online'
+  const rtspPort = cam.rtspPort || 554
+  const protoLabel = (cam.protocol || 'rtsp').toUpperCase()
 
   const handleCopyRtsp = () => {
     navigator.clipboard?.writeText(rtspUrl)
@@ -125,15 +128,17 @@ export const CameraCard: React.FC<CameraCardProps> = ({
             )}
             <span
               className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                cam.status === 'online' ? 'bg-emerald-500' : 'bg-rose-500'
+                isOnline ? 'bg-emerald-500' : 'bg-rose-500'
               }`}
             />
             <h3 className="truncate text-[15px] font-semibold text-slate-900 dark:text-white sm:text-base">
               {cam.name}
             </h3>
-            <span className="shrink-0 whitespace-nowrap rounded-lg bg-slate-900/[0.05] px-2 py-0.5 font-mono-tabular text-[10px] font-semibold uppercase text-slate-500 dark:bg-white/10 dark:text-slate-300">
-              {cam.protocol}
-            </span>
+            {cam.resolution && (
+              <span className="shrink-0 whitespace-nowrap rounded-lg bg-slate-900/[0.05] px-2 py-0.5 font-mono-tabular text-[10px] font-semibold text-slate-500 dark:bg-white/10 dark:text-slate-300">
+                {cam.resolution}
+              </span>
+            )}
           </div>
           <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
             <span className="font-mono-tabular font-medium text-sky-700 dark:text-sky-400">
@@ -142,7 +147,7 @@ export const CameraCard: React.FC<CameraCardProps> = ({
             {cam.location && (
               <>
                 <span>·</span>
-                <span className="inline-flex items-center gap-1">
+                <span className="inline-flex items-center gap-0.5">
                   <MapPin className="h-3 w-3 text-slate-400" />
                   {cam.location}
                 </span>
@@ -157,7 +162,10 @@ export const CameraCard: React.FC<CameraCardProps> = ({
           </p>
         </div>
 
-        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1" onClick={(e) => e.stopPropagation()}>
+        <div
+          className="flex shrink-0 items-center gap-0.5 sm:gap-1"
+          onClick={(e) => e.stopPropagation()}
+        >
           {(onMoveUp || onMoveDown) && (
             <div className="mr-0.5 flex items-center lg:hidden">
               <button
@@ -218,8 +226,8 @@ export const CameraCard: React.FC<CameraCardProps> = ({
         </div>
       </div>
 
-      {/* Snapshot Preview or Stream Status Tray */}
-      {cam.snapshotUrl && !imgError ? (
+      {/* Optional Snapshot Preview */}
+      {cam.snapshotUrl && !imgError && (
         <div className="relative mt-3.5 overflow-hidden rounded-2xl border border-slate-200/70 bg-slate-950/90 dark:border-white/10">
           <img
             src={cam.snapshotUrl}
@@ -228,85 +236,97 @@ export const CameraCard: React.FC<CameraCardProps> = ({
             onError={() => setImgError(true)}
             className="h-36 w-full object-cover"
           />
-          <div className="absolute right-2.5 bottom-2.5 flex items-center gap-1.5 rounded-lg bg-slate-950/70 px-2 py-0.5 font-mono-tabular text-[10px] font-medium text-white backdrop-blur-md">
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                cam.status === 'online' ? 'bg-emerald-400' : 'bg-rose-400'
-              }`}
-            />
-            {cam.status === 'online' ? `${cam.latencyMs} ms` : 'Offline'}
-            {cam.resolution ? ` · ${cam.resolution}` : ''}
-          </div>
-        </div>
-      ) : (
-        <div className="glass-inset mt-3.5 flex items-center justify-between gap-3 rounded-2xl px-3.5 py-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <div
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                cam.status === 'online'
-                  ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
-                  : 'bg-rose-500/12 text-rose-600 dark:text-rose-400'
-              }`}
-            >
-              <Camera className="h-4 w-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100">
-                <span>{cam.status === 'online' ? 'Stream Reachable' : 'Camera Offline'}</span>
-                {cam.resolution && (
-                  <span className="rounded-md bg-slate-900/[0.05] px-1.5 py-0.5 font-mono-tabular text-[10px] font-medium text-slate-500 dark:bg-white/10 dark:text-slate-300">
-                    {cam.resolution}
-                  </span>
-                )}
-              </div>
-              <p className="truncate font-mono-tabular text-[11px] text-slate-500 dark:text-slate-400">
-                {rtspUrl}
-              </p>
-            </div>
-          </div>
-
-          <div className="shrink-0 text-right">
-            <div className="font-mono-tabular text-xs font-semibold text-slate-700 dark:text-slate-200">
-              {cam.status === 'online' ? `${cam.latencyMs} ms` : '--'}
-            </div>
-            <div className="font-mono-tabular text-[10px] text-slate-400">
-              :{cam.rtspPort || 554}
-            </div>
-          </div>
         </div>
       )}
 
-      {/* Footer Tags & Quick Actions */}
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span
-            className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 font-mono-tabular text-[11px] font-medium ${
-              cam.rtspOpen === true
-                ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                : cam.status === 'online' && cam.rtspOpen === false
-                ? 'border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                : 'border-slate-200/80 bg-white/75 text-slate-600 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-300'
+      {/* Unified Stream & Status Tray (Zero Duplicate Metrics) */}
+      <div className="glass-inset mt-3.5 rounded-2xl p-3.5">
+        {/* Stream URL Row */}
+        <div className="flex items-center gap-2.5">
+          <div
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
+              isOnline
+                ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
+                : 'bg-rose-500/12 text-rose-600 dark:text-rose-400'
             }`}
           >
-            <Video className="h-3 w-3" />
-            RTSP :{cam.rtspPort || 554}
-            {cam.rtspOpen === true ? ' OK' : cam.status === 'online' && cam.rtspOpen === false ? ' Closed' : ''}
-          </span>
-          {tags.slice(0, 3).map((tag) => (
-            <span
-              key={tag}
-              className="rounded-xl bg-slate-900/[0.04] px-2 py-0.5 text-[10.5px] font-medium text-slate-500 dark:bg-white/[0.06] dark:text-slate-400"
-            >
-              #{tag}
-            </span>
-          ))}
+            <Camera className="h-4 w-4" />
+          </div>
+          <code className="min-w-0 flex-1 truncate font-mono-tabular text-[11.5px] text-slate-700 dark:text-slate-200">
+            {rtspUrl}
+          </code>
         </div>
 
-        <span className="inline-flex items-center gap-1 font-mono-tabular text-[11px] text-slate-400">
-          <Radio className="h-3 w-3" />
-          {cam.status === 'online' ? `${cam.latencyMs} ms` : 'Unreachable'}
-        </span>
+        {/* 3-Column Non-Duplicated Stats Bar */}
+        <div className="mt-3 grid grid-cols-3 divide-x divide-slate-200/70 border-t border-slate-200/70 pt-2.5 text-center dark:divide-white/10 dark:border-white/10">
+          <div className="px-1">
+            <div className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+              Status
+            </div>
+            <div
+              className={`mt-0.5 text-xs font-semibold ${
+                isOnline
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-rose-600 dark:text-rose-400'
+              }`}
+            >
+              {isOnline ? 'Online' : 'Offline'}
+            </div>
+          </div>
+
+          <div className="px-1">
+            <div className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+              {protoLabel} Port
+            </div>
+            <div
+              className={`mt-0.5 inline-flex items-center justify-center gap-1 font-mono-tabular text-xs font-semibold ${
+                cam.rtspOpen === true
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : isOnline && cam.rtspOpen === false
+                  ? 'text-amber-600 dark:text-amber-400'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              <Video className="h-3 w-3 shrink-0" />
+              <span>
+                :{rtspPort}
+                {cam.rtspOpen === true ? ' OK' : isOnline && cam.rtspOpen === false ? ' Closed' : ''}
+              </span>
+            </div>
+          </div>
+
+          <div className="px-1">
+            <div className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+              Ping
+            </div>
+            <div className="mt-0.5 inline-flex items-center justify-center gap-1 font-mono-tabular text-xs font-semibold text-slate-700 dark:text-slate-200">
+              <Radio className="h-3 w-3 shrink-0 text-sky-500" />
+              <span>{isOnline ? `${cam.latencyMs} ms` : '—'}</span>
+            </div>
+          </div>
+        </div>
       </div>
+
+      {/* Footer Tags / Notes */}
+      {(tags.length > 0 || cam.notes) && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {tags.slice(0, 4).map((tag) => (
+              <span
+                key={tag}
+                className="rounded-xl bg-slate-900/[0.04] px-2.5 py-0.5 text-[10.5px] font-medium text-slate-500 dark:bg-white/[0.06] dark:text-slate-400"
+              >
+                #{tag}
+              </span>
+            ))}
+          </div>
+          {cam.notes && (
+            <span className="max-w-[200px] truncate text-[11px] text-slate-400">
+              {cam.notes}
+            </span>
+          )}
+        </div>
+      )}
     </article>
   )
 }
