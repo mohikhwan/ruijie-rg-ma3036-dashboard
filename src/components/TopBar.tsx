@@ -74,6 +74,26 @@ const SECTION_META: Record<NavSection, { title: string; subtitle: string }> = {
   },
 }
 
+const READ_ALERTS_KEY = 'ruijie_read_alerts_v1'
+
+function loadReadAlertIds(): string[] {
+  try {
+    const raw = localStorage.getItem(READ_ALERTS_KEY)
+    const parsed = raw ? (JSON.parse(raw) as unknown) : []
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function saveReadAlertIds(ids: string[]): void {
+  try {
+    localStorage.setItem(READ_ALERTS_KEY, JSON.stringify(ids))
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export const TopBar: React.FC<TopBarProps> = ({
   section,
   searchQuery,
@@ -98,6 +118,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [alertsOpen, setAlertsOpen] = useState(false)
+  const [readAlertIds, setReadAlertIds] = useState<string[]>(() => loadReadAlertIds())
   const headerRef = useRef<HTMLElement>(null)
   const desktopSearchRef = useRef<HTMLInputElement>(null)
 
@@ -144,6 +165,30 @@ export const TopBar: React.FC<TopBarProps> = ({
     }
     return list
   }, [snapshot])
+
+  // Drop read state for alerts that have resolved so future recurrences notify again
+  useEffect(() => {
+    const activeIds = new Set(activeAlerts.map((a) => a.id))
+    setReadAlertIds((prev) => {
+      const pruned = prev.filter((id) => activeIds.has(id))
+      if (pruned.length !== prev.length) {
+        saveReadAlertIds(pruned)
+        return pruned
+      }
+      return prev
+    })
+  }, [activeAlerts])
+
+  const unreadAlerts = useMemo(
+    () => activeAlerts.filter((a) => !readAlertIds.includes(a.id)),
+    [activeAlerts, readAlertIds]
+  )
+
+  const markAllAlertsRead = () => {
+    const allIds = activeAlerts.map((a) => a.id)
+    setReadAlertIds(allIds)
+    saveReadAlertIds(allIds)
+  }
 
   const baseMeta = SECTION_META[section]
   const meta = {
@@ -392,25 +437,31 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={() => {
-              setAlertsOpen((o) => !o)
+              const nextOpen = !alertsOpen
+              setAlertsOpen(nextOpen)
               setDropdownOpen(false)
+              if (nextOpen && activeAlerts.length > 0) {
+                markAllAlertsRead()
+              }
             }}
             title={
-              activeAlerts.length > 0
-                ? `${activeAlerts.length} active alert(s)`
+              unreadAlerts.length > 0
+                ? `${unreadAlerts.length} unread alert(s)`
+                : activeAlerts.length > 0
+                ? `${activeAlerts.length} active alert(s) (read)`
                 : 'No active alerts'
             }
             className={`relative flex h-8 w-8 items-center justify-center rounded-xl border transition-colors ${
-              activeAlerts.length > 0
+              unreadAlerts.length > 0
                 ? 'border-amber-400/60 bg-amber-500/12 text-amber-600 dark:text-amber-400'
                 : 'border-slate-200/80 bg-white/70 text-slate-600 hover:bg-white hover:text-sky-600 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-300'
             }`}
             aria-label="System alerts"
           >
             <Bell className="h-3.5 w-3.5" />
-            {activeAlerts.length > 0 && (
+            {unreadAlerts.length > 0 && (
               <span className="font-mono-tabular absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9.5px] font-bold text-white">
-                {activeAlerts.length}
+                {unreadAlerts.length}
               </span>
             )}
           </button>
