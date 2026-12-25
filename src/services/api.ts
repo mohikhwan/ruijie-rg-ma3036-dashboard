@@ -433,6 +433,7 @@ export const DEFAULT_ALERT_CONFIG: AlertConfig = {
   notifyOfflineServers: true,
   notifyOfflineCameras: true,
   notifyWanDown: true,
+  notifyNewDevice: true,
 }
 
 export async function fetchAlertConfig(settings: DashboardSettings): Promise<AlertConfig> {
@@ -482,6 +483,64 @@ export async function sendTestAlert(
     return { ok: Boolean(data.ok), message: data.message || `HTTP ${res.status}` }
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : 'Test failed' }
+  }
+}
+
+export async function trustClientDevice(
+  settings: DashboardSettings,
+  mac: string,
+  hostname: string,
+  ip: string
+): Promise<{ ok: boolean }> {
+  const base = getApiBase(settings)
+  try {
+    const res = await fetchWithTimeout(
+      `${base}?action=trust_device`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mac, hostname, ip }),
+      },
+      4000
+    )
+    return { ok: res.ok }
+  } catch {
+    return { ok: false }
+  }
+}
+
+export async function untrustClientDevice(
+  settings: DashboardSettings,
+  mac: string
+): Promise<{ ok: boolean }> {
+  const base = getApiBase(settings)
+  try {
+    const res = await fetchWithTimeout(
+      `${base}?action=untrust_device`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mac }),
+      },
+      4000
+    )
+    return { ok: res.ok }
+  } catch {
+    return { ok: false }
+  }
+}
+
+export async function trustAllClientDevices(
+  settings: DashboardSettings
+): Promise<{ ok: boolean; count?: number }> {
+  const base = getApiBase(settings)
+  try {
+    const res = await fetchWithTimeout(`${base}?action=trust_all_devices`, { method: 'POST' }, 5000)
+    if (!res.ok) return { ok: false }
+    const data = (await res.json()) as { count?: number }
+    return { ok: true, count: data.count }
+  } catch {
+    return { ok: false }
   }
 }
 

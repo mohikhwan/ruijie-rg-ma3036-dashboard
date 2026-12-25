@@ -3,6 +3,7 @@ import type {
   ArmMiniServer,
   DashboardSettings,
   DashboardSnapshot,
+  DhcpClient,
   IpCamera,
   NavSection,
   TelemetryPoint,
@@ -25,6 +26,9 @@ import {
   reconnectRouterWan,
   releaseRouterRam,
   saveSettings,
+  trustAllClientDevices,
+  trustClientDevice,
+  untrustClientDevice,
 } from './services/api'
 import { generateFallbackSnapshot } from './services/mockData'
 import { LoginView } from './components/LoginView'
@@ -391,6 +395,30 @@ export const App: React.FC = () => {
     showToast('Backup restored to router & dashboard.')
   }
 
+  const handleTrustDevice = async (client: DhcpClient) => {
+    const res = await trustClientDevice(settingsRef.current, client.mac, client.hostname, client.ip)
+    if (res.ok) {
+      showToast(`Trusted ${client.hostname} (${client.mac}).`)
+      await pollNow(false)
+    }
+  }
+
+  const handleUntrustDevice = async (mac: string) => {
+    const res = await untrustClientDevice(settingsRef.current, mac)
+    if (res.ok) {
+      showToast(`Marked ${mac} as untrusted.`)
+      await pollNow(false)
+    }
+  }
+
+  const handleTrustAllDevices = async () => {
+    const res = await trustAllClientDevices(settingsRef.current)
+    if (res.ok) {
+      showToast(`Trusted all ${res.count ?? ''} current LAN/WiFi devices.`)
+      await pollNow(false)
+    }
+  }
+
   const onlineServerCount = snapshot.servers.filter((s) => s.status !== 'offline').length
   const onlineCameraCount = snapshot.cameras.filter((c) => c.status === 'online').length
 
@@ -547,7 +575,14 @@ export const App: React.FC = () => {
             )}
 
             {section === 'network' && (
-              <NetworkView snapshot={snapshot} history={history} searchQuery={searchQuery} />
+              <NetworkView
+                snapshot={snapshot}
+                history={history}
+                searchQuery={searchQuery}
+                onTrustDevice={handleTrustDevice}
+                onUntrustDevice={handleUntrustDevice}
+                onTrustAllDevices={handleTrustAllDevices}
+              />
             )}
 
             {section === 'system' && (

@@ -11,6 +11,7 @@ pcall(function() cjson.encode_empty_table_as_object(false) end)
 local SERVERS_FILE = "/etc/dashboard/servers.json"
 local CAMERAS_FILE = "/etc/dashboard/cameras.json"
 local ALERTS_FILE = "/etc/dashboard/alerts.json"
+local KNOWN_DEVICES_FILE = "/etc/dashboard/known-devices.json"
 local ALERT_MONITOR_BIN = "/usr/sbin/dashboard-alert-monitor"
 local CRONTAB_FILE = "/etc/crontabs/root"
 local ISP_CACHE_FILE = "/tmp/dashboard-isp.json"
@@ -487,6 +488,29 @@ local function format_mac_colon(raw_mac)
 	return string.upper(raw_mac or "")
 end
 
+local function load_known_devices(clients_for_seed)
+	local known = read_json(KNOWN_DEVICES_FILE)
+	if type(known) == "table" then
+		return known
+	end
+	-- Auto-baseline current LAN/WiFi devices on first run so existing devices aren't flagged
+	known = {}
+	local now_iso = run_cmd("date -u +%Y-%m-%dT%H:%M:%SZ")
+	for _, c in ipairs(clients_for_seed or {}) do
+		if c.mac and c.mac ~= "" then
+			known[c.mac] = {
+				mac = c.mac,
+				hostname = c.hostname or c.ip,
+				ip = c.ip or "",
+				trustedAt = now_iso,
+			}
+		end
+	end
+	os.execute("mkdir -p /etc/dashboard")
+	write_file(KNOWN_DEVICES_FILE, cjson.encode(known))
+	return known
+end
+
 local function read_clients()
 	local raw = read_file("/tmp/dhcp.leases") or ""
 	local by_mac = {}
@@ -567,7 +591,12 @@ local function read_clients()
 	for _, key in ipairs(order) do
 		clients[#clients + 1] = by_mac[key]
 	end
+	local known = load_known_devices(clients)
+	for _, c in ipairs(clients) do
+		c.trusted = (known[c.mac] ~= nil)
+	end
 	table.sort(clients, function(a, b)
+		if a.trusted ~= b.trusted then return not a.trusted end
 		if a.active ~= b.active then return a.active end
 		return (a.ip or "") < (b.ip or "")
 	end)
@@ -966,6 +995,7 @@ if action == "export_backup" then
 	local servers = read_json(SERVERS_FILE) or {}
 	local cameras = read_json(CAMERAS_FILE) or {}
 	local alerts = read_json(ALERTS_FILE)
+	local known_devices = read_json(KNOWN_DEVICES_FILE)
 	send_json({
 		version = 1,
 		router = "Ruijie RG-MA3036",
@@ -973,6 +1003,7 @@ if action == "export_backup" then
 		servers = servers,
 		cameras = cameras,
 		alerts = alerts,
+		knownDevices = known_devices,
 	})
 	os.exit(0)
 end
@@ -999,9 +1030,77 @@ if action == "import_backup" then
 		write_file(ALERTS_FILE, cjson.encode(parsed.alerts))
 		restored[#restored + 1] = "alerts"
 	end
+	if type(parsed.knownDevices) == "table" then
+		write_file(KNOWN_DEVICES_FILE, cjson.encode(parsed.knownDevices))
+		restored[#restored + 1] = "knownDevices"
+	end
 	os.remove(PROBE_CACHE_FILE)
 	os.execute("sync")
 	send_json({ ok = true, restored = restored })
+	os.exit(0)
+end
+
+if action == "trust_device" then
+	local len = tonumber(os.getenv("CONTENT_LENGTH") or "0") or 0
+	local body = len > 0 and (io.stdin:read(len) or "") or ""
+	local ok, payload = pcall(cjson.decode, body)
+	if not ok or type(payload) ~= "table" or not payload.mac then
+		send_json({ ok = false, error = "MAC address required" }, "400 Bad Request")
+		os.exit(0)
+	end
+	local mac = format_mac_colon(payload.mac)
+	local known = read_json(KNOWN_DEVICES_FILE) or {}
+	known[mac] = {
+		mac = mac,
+		hostname = tostring(payload.hostname or mac),
+		ip = tostring(payload.ip or ""),
+		trustedAt = run_cmd("date -u +%Y-%m-%dT%H:%M:%SZ"),
+	}
+	os.execute("mkdir -p /etc/dashboard")
+	write_file(KNOWN_DEVICES_FILE, cjson.encode(known))
+	os.execute("sync")
+	send_json({ ok = true, mac = mac })
+	os.exit(0)
+end
+
+if action == "untrust_device" then
+	local len = tonumber(os.getenv("CONTENT_LENGTH") or "0") or 0
+	local body = len > 0 and (io.stdin:read(len) or "") or ""
+	local ok, payload = pcall(cjson.decode, body)
+	if not ok or type(payload) ~= "table" or not payload.mac then
+		send_json({ ok = false, error = "MAC address required" }, "400 Bad Request")
+		os.exit(0)
+	end
+	local mac = format_mac_colon(payload.mac)
+	local known = read_json(KNOWN_DEVICES_FILE) or {}
+	known[mac] = nil
+	os.execute("mkdir -p /etc/dashboard")
+	write_file(KNOWN_DEVICES_FILE, cjson.encode(known))
+	os.execute("sync")
+	send_json({ ok = true, mac = mac })
+	os.exit(0)
+end
+
+if action == "trust_all_devices" then
+	local clients = read_clients()
+	local known = read_json(KNOWN_DEVICES_FILE) or {}
+	local now_iso = run_cmd("date -u +%Y-%m-%dT%H:%M:%SZ")
+	local count = 0
+	for _, c in ipairs(clients) do
+		if c.mac and c.mac ~= "" then
+			known[c.mac] = {
+				mac = c.mac,
+				hostname = c.hostname or c.ip,
+				ip = c.ip or "",
+				trustedAt = now_iso,
+			}
+			count = count + 1
+		end
+	end
+	os.execute("mkdir -p /etc/dashboard")
+	write_file(KNOWN_DEVICES_FILE, cjson.encode(known))
+	os.execute("sync")
+	send_json({ ok = true, count = count })
 	os.exit(0)
 end
 
@@ -1018,7 +1117,9 @@ if action == "get_alerts" then
 		notifyOfflineServers = true,
 		notifyOfflineCameras = true,
 		notifyWanDown = true,
+		notifyNewDevice = true,
 	}
+	if cfg.notifyNewDevice == nil then cfg.notifyNewDevice = true end
 	send_json(cfg)
 	os.exit(0)
 end

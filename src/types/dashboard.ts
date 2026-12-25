@@ -72,6 +72,7 @@ export interface DhcpClient {
   interface: string
   leaseExpires: string
   active: boolean
+  trusted?: boolean
   connectionType?: 'wifi' | 'lan'
   band?: string
   ssid?: string
@@ -217,6 +218,7 @@ export interface AlertConfig {
   notifyOfflineServers: boolean
   notifyOfflineCameras: boolean
   notifyWanDown: boolean
+  notifyNewDevice: boolean
 }
 
 export interface DashboardSettings {

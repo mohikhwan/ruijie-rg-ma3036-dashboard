@@ -9,6 +9,7 @@ local ok_ubus, ubus = pcall(require, "ubus")
 local ALERTS_FILE = "/etc/dashboard/alerts.json"
 local SERVERS_FILE = "/etc/dashboard/servers.json"
 local CAMERAS_FILE = "/etc/dashboard/cameras.json"
+local KNOWN_DEVICES_FILE = "/etc/dashboard/known-devices.json"
 local STATE_FILE = "/tmp/dashboard-alert-state.json"
 
 local function trim(s)
@@ -200,6 +201,87 @@ if cfg.notifyOfflineCameras ~= false then
 			local p = run_cmd("ping -c 1 -W 1 " .. ip .. " 2>/dev/null")
 			if not p:find("time=") then
 				flag_issue("cam_down_" .. ip, string.format("IP Camera %s (%s) is OFFLINE", name, ip))
+			end
+		end
+	end
+end
+
+-- 5. Check New / Unknown LAN & WiFi Devices (Intruder Alert)
+local function format_mac_colon(raw_mac)
+	if not raw_mac then return "" end
+	local clean = string.upper((raw_mac:gsub("[:%-]", "")))
+	if #clean == 12 then
+		return string.format(
+			"%s:%s:%s:%s:%s:%s",
+			clean:sub(1, 2), clean:sub(3, 4), clean:sub(5, 6),
+			clean:sub(7, 8), clean:sub(9, 10), clean:sub(11, 12)
+		)
+	end
+	return string.upper(raw_mac)
+end
+
+if cfg.notifyNewDevice ~= false then
+	local current_clients = {}
+	local leases = read_file("/tmp/dhcp.leases") or ""
+	for line in leases:gmatch("[^\n]+") do
+		local _, mac, ip, host = line:match("^(%d+)%s+(%S+)%s+(%S+)%s+(%S+)")
+		if mac and ip then
+			local fmac = format_mac_colon(mac)
+			current_clients[fmac] = {
+				mac = fmac,
+				ip = ip,
+				hostname = (host and host ~= "*") and host or ip,
+				conn = "LAN/WiFi",
+				active = true,
+			}
+		end
+	end
+	local laninfos = read_json("/etc/.laninfos.json")
+	if type(laninfos) == "table" then
+		for _, item in ipairs(laninfos) do
+			if type(item) == "table" and item.mac and item.ip and item.ip ~= "" then
+				local fmac = format_mac_colon(item.mac)
+				local is_wifi = (tonumber(item.connecttype) == 1)
+				local is_active = (tonumber(item.active) == 1)
+				local conn = is_wifi
+					and ("WiFi " .. tostring(item.band or "") .. (item.ssid and (" / " .. item.ssid) or "") .. (item.rssi and (" " .. tostring(item.rssi) .. "dBm") or ""))
+					or ("LAN Port " .. tostring(item.port or "?"))
+				local existing = current_clients[fmac]
+				local host = (item.hostname and item.hostname ~= "") and tostring(item.hostname) or nil
+				if existing then
+					existing.active = is_active
+					existing.conn = conn
+					if existing.hostname == existing.ip and host then existing.hostname = host end
+				else
+					current_clients[fmac] = {
+						mac = fmac,
+						ip = item.ip,
+						hostname = host or item.ip,
+						conn = conn,
+						active = is_active,
+					}
+				end
+			end
+		end
+	end
+
+	local known = read_json(KNOWN_DEVICES_FILE)
+	if type(known) ~= "table" then
+		-- Auto-seed known devices on first run
+		known = {}
+		local now_iso = run_cmd("date -u +%Y-%m-%dT%H:%M:%SZ")
+		for fmac, c in pairs(current_clients) do
+			known[fmac] = { mac = fmac, hostname = c.hostname, ip = c.ip, trustedAt = now_iso }
+		end
+		os.execute("mkdir -p /etc/dashboard")
+		write_file(KNOWN_DEVICES_FILE, cjson.encode(known))
+	else
+		for fmac, c in pairs(current_clients) do
+			if c.active and not known[fmac] then
+				flag_issue(
+					"new_dev_" .. fmac,
+					string.format("New/unknown device joined: %s (%s, MAC %s, %s)", c.hostname, c.ip, fmac, c.conn)
+				)
 			end
 		end
 	end

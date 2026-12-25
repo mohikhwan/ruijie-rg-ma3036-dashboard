@@ -356,6 +356,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             />
             Notify WAN Down
           </label>
+          <label className="inline-flex cursor-pointer items-center gap-2">
+            <input
+              type="checkbox"
+              checked={alertCfg.notifyNewDevice}
+              onChange={(e) => setAlertCfg({ ...alertCfg, notifyNewDevice: e.target.checked })}
+              className="rounded accent-sky-600"
+            />
+            Notify New / Unknown Device (Intruder)
+          </label>
         </div>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/70 pt-4 dark:border-white/10">

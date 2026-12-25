@@ -163,6 +163,17 @@ export const TopBar: React.FC<TopBarProps> = ({
         })
       }
     }
+    for (const cl of snapshot.clients ?? []) {
+      if (cl.active && cl.trusted === false) {
+        list.push({
+          id: `new-dev-${cl.mac}`,
+          title: `New / untrusted device: ${cl.hostname}`,
+          detail: `${cl.ip} · ${cl.mac}${cl.band ? ` · WiFi ${cl.band}` : ''}`,
+          severity: 'warn',
+          target: 'network',
+        })
+      }
+    }
     return list
   }, [snapshot])
 

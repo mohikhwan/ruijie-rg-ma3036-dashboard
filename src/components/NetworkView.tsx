@@ -7,11 +7,13 @@ import {
   Network,
   Radio,
   Server,
+  ShieldAlert,
+  ShieldCheck,
   Smartphone,
   Tv,
   Wifi,
 } from 'lucide-react'
-import type { DashboardSnapshot, TelemetryPoint } from '../types/dashboard'
+import type { DashboardSnapshot, DhcpClient, TelemetryPoint } from '../types/dashboard'
 import { formatMbps, formatShortUptime } from '../utils/format'
 import { DualThroughputChart } from './Charts'
 
@@ -19,6 +21,9 @@ interface NetworkViewProps {
   snapshot: DashboardSnapshot
   history: TelemetryPoint[]
   searchQuery: string
+  onTrustDevice?: (client: DhcpClient) => Promise<void>
+  onUntrustDevice?: (mac: string) => Promise<void>
+  onTrustAllDevices?: () => Promise<void>
 }
 
 function clientIcon(hostname: string) {
@@ -29,7 +34,7 @@ function clientIcon(hostname: string) {
   return Laptop
 }
 
-type ClientFilter = 'all' | 'online' | '5G' | '2.4G' | 'lan'
+type ClientFilter = 'all' | 'online' | 'untrusted' | '5G' | '2.4G' | 'lan'
 
 function rssiTone(rssi?: number): string {
   if (rssi === undefined) return 'text-slate-400'
@@ -42,8 +47,12 @@ export const NetworkView: React.FC<NetworkViewProps> = ({
   snapshot,
   history,
   searchQuery,
+  onTrustDevice,
+  onUntrustDevice,
+  onTrustAllDevices,
 }) => {
   const [clientFilter, setClientFilter] = useState<ClientFilter>('all')
+  const [trustingAll, setTrustingAll] = useState(false)
   const { interfaces, clients } = snapshot
 
   const filteredInterfaces = interfaces.filter((iface) => {
@@ -59,6 +68,7 @@ export const NetworkView: React.FC<NetworkViewProps> = ({
 
   const filteredClients = clients.filter((c) => {
     if (clientFilter === 'online' && !c.active) return false
+    if (clientFilter === 'untrusted' && c.trusted !== false) return false
     if (clientFilter === '5G' && c.band !== '5G') return false
     if (clientFilter === '2.4G' && c.band !== '2.4G') return false
     if (clientFilter === 'lan' && c.connectionType !== 'lan') return false
@@ -74,6 +84,7 @@ export const NetworkView: React.FC<NetworkViewProps> = ({
   })
 
   const activeCount = clients.filter((c) => c.active).length
+  const untrustedCount = clients.filter((c) => c.trusted === false).length
 
   return (
     <div className="space-y-5">
@@ -205,29 +216,48 @@ export const NetworkView: React.FC<NetworkViewProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 rounded-xl bg-slate-900/[0.05] p-1 dark:bg-white/[0.06]">
-            {(
-              [
-                { id: 'all', label: 'All' },
-                { id: 'online', label: 'Online' },
-                { id: '5G', label: 'WiFi 5G' },
-                { id: '2.4G', label: 'WiFi 2.4G' },
-                { id: 'lan', label: 'Wired LAN' },
-              ] as const
-            ).map((tab) => (
+          <div className="flex flex-wrap items-center gap-2">
+            {untrustedCount > 0 && onTrustAllDevices && (
               <button
-                key={tab.id}
                 type="button"
-                onClick={() => setClientFilter(tab.id)}
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                  clientFilter === tab.id
-                    ? 'bg-white text-slate-900 shadow-xs dark:bg-white/15 dark:text-white'
-                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
-                }`}
+                disabled={trustingAll}
+                onClick={async () => {
+                  setTrustingAll(true)
+                  await onTrustAllDevices()
+                  setTrustingAll(false)
+                }}
+                className="inline-flex items-center gap-1 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300"
               >
-                {tab.label}
+                <ShieldCheck className="h-3.5 w-3.5" />
+                {trustingAll ? 'Trusting...' : `Trust All (${untrustedCount})`}
               </button>
-            ))}
+            )}
+
+            <div className="flex flex-wrap items-center gap-1 rounded-xl bg-slate-900/[0.05] p-1 dark:bg-white/[0.06]">
+              {(
+                [
+                  { id: 'all', label: 'All' },
+                  { id: 'online', label: 'Online' },
+                  { id: 'untrusted', label: untrustedCount > 0 ? `Untrusted (${untrustedCount})` : 'Untrusted' },
+                  { id: '5G', label: 'WiFi 5G' },
+                  { id: '2.4G', label: 'WiFi 2.4G' },
+                  { id: 'lan', label: 'Wired LAN' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setClientFilter(tab.id)}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    clientFilter === tab.id
+                      ? 'bg-white text-slate-900 shadow-xs dark:bg-white/15 dark:text-white'
+                      : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -262,9 +292,19 @@ export const NetworkView: React.FC<NetworkViewProps> = ({
                             }`}
                           />
                         </div>
-                        <span className="max-w-[180px] truncate font-semibold text-slate-800 dark:text-slate-100">
-                          {client.hostname}
-                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="max-w-[160px] truncate font-semibold text-slate-800 dark:text-slate-100">
+                              {client.hostname}
+                            </span>
+                            {client.trusted === false && (
+                              <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                                <ShieldAlert className="h-2.5 w-2.5" />
+                                New
+                              </span>
+                            )}
+                          </div>
+                        </div>
                       </div>
                     </td>
                     <td className="font-mono-tabular py-3 pr-4">
@@ -323,15 +363,36 @@ export const NetworkView: React.FC<NetworkViewProps> = ({
                       </span>
                     </td>
                     <td className="py-3 text-right">
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
-                          client.active
-                            ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
-                            : 'bg-slate-200/70 text-slate-500 dark:bg-white/10 dark:text-slate-400'
-                        }`}
-                      >
-                        {client.active ? 'Online' : 'Idle'}
-                      </span>
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        {client.trusted === false && onTrustDevice ? (
+                          <button
+                            type="button"
+                            onClick={() => void onTrustDevice(client)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-[10.5px] font-semibold text-white hover:bg-emerald-500"
+                          >
+                            <ShieldCheck className="h-3 w-3" />
+                            Trust
+                          </button>
+                        ) : client.trusted === true && onUntrustDevice ? (
+                          <button
+                            type="button"
+                            onClick={() => void onUntrustDevice(client.mac)}
+                            title="Trusted device (click to mark untrusted)"
+                            className="rounded-lg p-1 text-emerald-600 hover:bg-slate-900/5 dark:text-emerald-400 dark:hover:bg-white/10"
+                          >
+                            <ShieldCheck className="h-3.5 w-3.5" />
+                          </button>
+                        ) : null}
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
+                            client.active
+                              ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-slate-200/70 text-slate-500 dark:bg-white/10 dark:text-slate-400'
+                          }`}
+                        >
+                          {client.active ? 'Online' : 'Idle'}
+                        </span>
+                      </div>
                     </td>
                   </tr>
                 )
