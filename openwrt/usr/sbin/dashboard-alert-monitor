@@ -59,11 +59,16 @@ local function send_notification(cfg, title, body)
 	if provider == "telegram" then
 		local token = trim(cfg.telegramBotToken or "")
 		local chat_id = trim(cfg.telegramChatId or "")
+		local thread_id = tonumber(trim(tostring(cfg.telegramThreadId or "")))
 		if token == "" or chat_id == "" then
 			return false, "Telegram bot token and chat ID are required"
 		end
 		local url = "https://api.telegram.org/bot" .. token .. "/sendMessage"
-		local payload = cjson.encode({ chat_id = chat_id, text = full_msg })
+		local body_tbl = { chat_id = chat_id, text = full_msg }
+		if thread_id and thread_id > 0 then
+			body_tbl.message_thread_id = math.floor(thread_id)
+		end
+		local payload = cjson.encode(body_tbl)
 		cmd = string.format(
 			"curl -ksS --connect-timeout 5 --max-time 10 -H 'Content-Type: application/json' -d %s %s 2>&1",
 			shell_quote(payload),

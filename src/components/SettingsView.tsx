@@ -262,7 +262,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {alertCfg.provider === 'telegram' ? (
             <>
-              <label className="block text-xs md:col-span-2">
+              <label className="block text-xs">
                 <span className="font-semibold text-slate-600 dark:text-slate-300">
                   Telegram Bot Token
                 </span>
@@ -287,6 +287,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     setAlertCfg({ ...alertCfg, telegramChatId: e.target.value })
                   }
                   placeholder="-100123456789"
+                  className="font-mono-tabular mt-1.5 w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs outline-none focus:border-sky-400 dark:border-white/10 dark:bg-white/[0.06]"
+                />
+              </label>
+
+              <label className="block text-xs">
+                <span className="font-semibold text-slate-600 dark:text-slate-300">
+                  Message Thread ID <span className="font-normal text-slate-400">(optional)</span>
+                </span>
+                <input
+                  value={alertCfg.telegramThreadId}
+                  onChange={(e) =>
+                    setAlertCfg({ ...alertCfg, telegramThreadId: e.target.value })
+                  }
+                  placeholder="e.g. 42 (Forum Topic)"
                   className="font-mono-tabular mt-1.5 w-full rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs outline-none focus:border-sky-400 dark:border-white/10 dark:bg-white/[0.06]"
                 />
               </label>

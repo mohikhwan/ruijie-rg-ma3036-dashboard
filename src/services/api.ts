@@ -426,6 +426,7 @@ export const DEFAULT_ALERT_CONFIG: AlertConfig = {
   provider: 'telegram',
   telegramBotToken: '',
   telegramChatId: '',
+  telegramThreadId: '',
   webhookUrl: '',
   tempThresholdC: 75,
   routerTempThresholdC: 82,

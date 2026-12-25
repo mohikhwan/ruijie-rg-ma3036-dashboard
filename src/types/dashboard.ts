@@ -210,6 +210,7 @@ export interface AlertConfig {
   provider: 'telegram' | 'ntfy' | 'discord'
   telegramBotToken: string
   telegramChatId: string
+  telegramThreadId: string
   webhookUrl: string
   tempThresholdC: number
   routerTempThresholdC: number
