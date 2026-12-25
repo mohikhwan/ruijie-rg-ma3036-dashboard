@@ -1,0 +1,217 @@
+#!/usr/bin/lua
+-- Ruijie RG-MA3036 Homelab Alert Monitor (Cron & Test Runner)
+-- Checks router WAN/thermal, Mini Server temperature/reachability, and IP Camera status.
+-- Sends alerts via Telegram, ntfy, or Discord webhook with state deduplication.
+
+local cjson = require("cjson")
+local ok_ubus, ubus = pcall(require, "ubus")
+
+local ALERTS_FILE = "/etc/dashboard/alerts.json"
+local SERVERS_FILE = "/etc/dashboard/servers.json"
+local CAMERAS_FILE = "/etc/dashboard/cameras.json"
+local STATE_FILE = "/tmp/dashboard-alert-state.json"
+
+local function trim(s)
+	if not s then return "" end
+	return (s:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function read_file(path)
+	local f = io.open(path, "r")
+	if not f then return nil end
+	local data = f:read("*a")
+	f:close()
+	return data
+end
+
+local function write_file(path, content)
+	local f = io.open(path, "w")
+	if not f then return false end
+	f:write(content)
+	f:close()
+	return true
+end
+
+local function read_json(path)
+	local raw = read_file(path)
+	if not raw or raw == "" then return nil end
+	local ok, val = pcall(cjson.decode, raw)
+	return ok and val or nil
+end
+
+local function run_cmd(cmd)
+	local p = io.popen(cmd, "r")
+	if not p then return "" end
+	local out = p:read("*a") or ""
+	p:close()
+	return trim(out)
+end
+
+local function shell_quote(s)
+	return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
+end
+
+local function send_notification(cfg, title, body)
+	local provider = cfg.provider or "telegram"
+	local full_msg = title .. "\n" .. body
+	local cmd
+
+	if provider == "telegram" then
+		local token = trim(cfg.telegramBotToken or "")
+		local chat_id = trim(cfg.telegramChatId or "")
+		if token == "" or chat_id == "" then
+			return false, "Telegram bot token and chat ID are required"
+		end
+		local url = "https://api.telegram.org/bot" .. token .. "/sendMessage"
+		local payload = cjson.encode({ chat_id = chat_id, text = full_msg })
+		cmd = string.format(
+			"curl -ksS --connect-timeout 5 --max-time 10 -H 'Content-Type: application/json' -d %s %s 2>&1",
+			shell_quote(payload),
+			shell_quote(url)
+		)
+	elseif provider == "discord" then
+		local url = trim(cfg.webhookUrl or "")
+		if url == "" then return false, "Discord webhook URL is required" end
+		local payload = cjson.encode({ content = "**" .. title .. "**\n" .. body })
+		cmd = string.format(
+			"curl -ksS --connect-timeout 5 --max-time 10 -H 'Content-Type: application/json' -d %s %s 2>&1",
+			shell_quote(payload),
+			shell_quote(url)
+		)
+	else
+		-- ntfy / generic HTTP POST
+		local url = trim(cfg.webhookUrl or "")
+		if url == "" then return false, "ntfy / webhook URL is required" end
+		cmd = string.format(
+			"curl -ksS --connect-timeout 5 --max-time 10 -H %s -d %s %s 2>&1",
+			shell_quote("Title: " .. title),
+			shell_quote(body),
+			shell_quote(url)
+		)
+	end
+
+	local out = run_cmd(cmd)
+	if out:lower():find('"ok":false') or out:lower():find("curl:") then
+		return false, out
+	end
+	return true, "Notification sent"
+end
+
+local cfg = read_json(ALERTS_FILE)
+if not cfg then
+	if arg[1] == "--test" then
+		print('{"ok":false,"message":"Alerts not configured yet"}')
+		os.exit(1)
+	end
+	os.exit(0)
+end
+
+if arg[1] == "--test" then
+	local host = trim(read_file("/proc/sys/kernel/hostname") or "Ruijie-RG-MA3036")
+	local ok, msg = send_notification(
+		cfg,
+		"[Test] Ruijie RG-MA3036 Dashboard",
+		"Alert webhook is working properly from " .. host .. " at " .. run_cmd('date "+%Y-%m-%d %H:%M:%S"')
+	)
+	print(cjson.encode({ ok = ok, message = msg }))
+	os.exit(ok and 0 or 1)
+end
+
+if not cfg.enabled then
+	os.exit(0)
+end
+
+local prev_state = read_json(STATE_FILE) or {}
+local curr_state = {}
+local new_alerts = {}
+local recovered = {}
+
+local function flag_issue(key, desc)
+	curr_state[key] = desc
+	if not prev_state[key] then
+		new_alerts[#new_alerts + 1] = "[ALERT] " .. desc
+	end
+end
+
+-- 1. Check router thermal zone0
+local router_temp_max = tonumber(cfg.routerTempThresholdC) or 82
+local raw_t = tonumber(trim(read_file("/sys/class/thermal/thermal_zone0/temp") or "0")) or 0
+local router_temp = raw_t > 1000 and math.floor(raw_t / 1000 + 0.5) or raw_t
+if router_temp >= router_temp_max then
+	flag_issue("router_temp", string.format("Router RG-MA3036 overheat: %dC (>= %dC)", router_temp, router_temp_max))
+end
+
+-- 2. Check WAN up
+if cfg.notifyWanDown ~= false and ok_ubus and ubus then
+	local conn = ubus.connect()
+	if conn then
+		local wan = conn:call("network.interface.wan", "status", {})
+		conn:close()
+		if wan and wan.up == false then
+			flag_issue("wan_down", "Router WAN (pppoe-wan) interface is DOWN")
+		end
+	end
+end
+
+-- 3. Check Mini Servers
+local server_temp_max = tonumber(cfg.tempThresholdC) or 75
+local servers = read_json(SERVERS_FILE) or {}
+for _, srv in ipairs(servers) do
+	local ip = srv.ip or ""
+	local name = srv.name or ip
+	if ip:match("^[0-9%.]+$") then
+		local online = false
+		if srv.probeMode == "agent" then
+			local port = tonumber(srv.agentPort) or 9109
+			local raw = run_cmd(string.format("curl -fsS --connect-timeout 1 --max-time 2 http://%s:%d/metrics 2>/dev/null", ip, port))
+			if raw ~= "" then
+				local ok, m = pcall(cjson.decode, raw)
+				if ok and type(m) == "table" then
+					online = true
+					local temp = tonumber(m.tempC) or 0
+					if temp >= server_temp_max then
+						flag_issue("srv_temp_" .. ip, string.format("%s (%s) high temp: %dC (>= %dC)", name, ip, temp, server_temp_max))
+					end
+				end
+			end
+		end
+		if not online then
+			local p = run_cmd("ping -c 1 -W 1 " .. ip .. " 2>/dev/null")
+			if p:find("time=") then online = true end
+		end
+		if not online and cfg.notifyOfflineServers ~= false then
+			flag_issue("srv_down_" .. ip, string.format("Mini Server %s (%s) is OFFLINE", name, ip))
+		end
+	end
+end
+
+-- 4. Check IP Cameras
+if cfg.notifyOfflineCameras ~= false then
+	local cameras = read_json(CAMERAS_FILE) or {}
+	for _, cam in ipairs(cameras) do
+		local ip = cam.ip or ""
+		local name = cam.name or ip
+		if ip:match("^[0-9%.]+$") then
+			local p = run_cmd("ping -c 1 -W 1 " .. ip .. " 2>/dev/null")
+			if not p:find("time=") then
+				flag_issue("cam_down_" .. ip, string.format("IP Camera %s (%s) is OFFLINE", name, ip))
+			end
+		end
+	end
+end
+
+-- Detect recovered items
+for key, old_desc in pairs(prev_state) do
+	if not curr_state[key] then
+		recovered[#recovered + 1] = "[OK] Recovered: " .. tostring(old_desc)
+	end
+end
+
+write_file(STATE_FILE, cjson.encode(curr_state))
+
+if #new_alerts > 0 or #recovered > 0 then
+	local lines = {}
+	for _, a in ipairs(new_alerts) do lines[#lines + 1] = a end
+	for _, r in ipairs(recovered) do lines[#lines + 1] = r end
+	send_notification(cfg, "Ruijie RG-MA3036 Homelab Monitor", table.concat(lines, "\n"))
+end

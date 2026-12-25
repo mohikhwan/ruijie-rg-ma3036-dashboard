@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
+  AlertTriangle,
+  Bell,
   Camera,
   ExternalLink,
   Laptop,
@@ -95,8 +97,53 @@ export const TopBar: React.FC<TopBarProps> = ({
 }) => {
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
   const [dropdownOpen, setDropdownOpen] = useState(false)
+  const [alertsOpen, setAlertsOpen] = useState(false)
   const headerRef = useRef<HTMLElement>(null)
   const desktopSearchRef = useRef<HTMLInputElement>(null)
+
+  const activeAlerts = useMemo(() => {
+    const list: { id: string; title: string; detail: string; severity: 'warn' | 'crit'; target: NavSection }[] = []
+    if (snapshot.system.temperatureC >= 80) {
+      list.push({
+        id: 'router-temp',
+        title: `Router high temp (${snapshot.system.temperatureC}°C)`,
+        detail: snapshot.system.model,
+        severity: 'crit',
+        target: 'overview',
+      })
+    }
+    for (const s of snapshot.servers) {
+      if (s.status === 'offline') {
+        list.push({
+          id: `srv-off-${s.id}`,
+          title: `${s.name} is offline`,
+          detail: s.ip,
+          severity: 'crit',
+          target: 'servers',
+        })
+      } else if (s.tempC >= 75) {
+        list.push({
+          id: `srv-temp-${s.id}`,
+          title: `${s.name} hot (${s.tempC}°C)`,
+          detail: `${s.ip} · Check cooling`,
+          severity: 'warn',
+          target: 'servers',
+        })
+      }
+    }
+    for (const c of snapshot.cameras ?? []) {
+      if (c.status === 'offline') {
+        list.push({
+          id: `cam-off-${c.id}`,
+          title: `${c.name} is offline`,
+          detail: c.ip,
+          severity: 'crit',
+          target: 'cameras',
+        })
+      }
+    }
+    return list
+  }, [snapshot])
 
   const baseMeta = SECTION_META[section]
   const meta = {
@@ -113,11 +160,13 @@ export const TopBar: React.FC<TopBarProps> = ({
     const handleOutside = (e: MouseEvent) => {
       if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
         setDropdownOpen(false)
+        setAlertsOpen(false)
       }
     }
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setDropdownOpen(false)
+        setAlertsOpen(false)
         return
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -339,6 +388,33 @@ export const TopBar: React.FC<TopBarProps> = ({
             <span className="font-mono-tabular text-[11px]">{lastUpdated}</span>
           </div>
 
+          {/* Active Alerts Bell */}
+          <button
+            type="button"
+            onClick={() => {
+              setAlertsOpen((o) => !o)
+              setDropdownOpen(false)
+            }}
+            title={
+              activeAlerts.length > 0
+                ? `${activeAlerts.length} active alert(s)`
+                : 'No active alerts'
+            }
+            className={`relative flex h-8 w-8 items-center justify-center rounded-xl border transition-colors ${
+              activeAlerts.length > 0
+                ? 'border-amber-400/60 bg-amber-500/12 text-amber-600 dark:text-amber-400'
+                : 'border-slate-200/80 bg-white/70 text-slate-600 hover:bg-white hover:text-sky-600 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-300'
+            }`}
+            aria-label="System alerts"
+          >
+            <Bell className="h-3.5 w-3.5" />
+            {activeAlerts.length > 0 && (
+              <span className="font-mono-tabular absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9.5px] font-bold text-white">
+                {activeAlerts.length}
+              </span>
+            )}
+          </button>
+
           {/* Manual Refresh */}
           <button
             type="button"
@@ -402,6 +478,56 @@ export const TopBar: React.FC<TopBarProps> = ({
             >
               <X className="h-3.5 w-3.5" />
             </button>
+          )}
+        </div>
+      )}
+
+      {/* Active Alerts Dropdown */}
+      {alertsOpen && (
+        <div className="glass-panel-strong absolute right-0 top-full z-40 mt-2 w-full max-w-sm rounded-2xl p-3 shadow-2xl">
+          <div className="mb-2 flex items-center justify-between px-1">
+            <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+              Active Health Alerts ({activeAlerts.length})
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                onSelectSection('settings')
+                setAlertsOpen(false)
+              }}
+              className="text-[11px] font-medium text-sky-600 hover:underline dark:text-sky-400"
+            >
+              Configure Webhooks
+            </button>
+          </div>
+          {activeAlerts.length === 0 ? (
+            <p className="rounded-xl bg-emerald-500/10 px-3 py-2.5 text-xs text-emerald-700 dark:text-emerald-300">
+              All router sensors, mini servers, and IP cameras look healthy.
+            </p>
+          ) : (
+            <div className="space-y-1.5">
+              {activeAlerts.map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  onClick={() => {
+                    onSelectSection(a.target)
+                    setAlertsOpen(false)
+                  }}
+                  className="flex w-full items-start gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.06]"
+                >
+                  <AlertTriangle
+                    className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+                      a.severity === 'crit' ? 'text-rose-500' : 'text-amber-500'
+                    }`}
+                  />
+                  <div className="min-w-0">
+                    <div className="font-semibold text-slate-800 dark:text-slate-100">{a.title}</div>
+                    <div className="text-[11px] text-slate-400">{a.detail}</div>
+                  </div>
+                </button>
+              ))}
+            </div>
           )}
         </div>
       )}

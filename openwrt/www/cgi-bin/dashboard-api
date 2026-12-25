@@ -11,6 +11,8 @@ pcall(function() cjson.encode_empty_table_as_object(false) end)
 local SERVERS_FILE = "/etc/dashboard/servers.json"
 local CAMERAS_FILE = "/etc/dashboard/cameras.json"
 local ALERTS_FILE = "/etc/dashboard/alerts.json"
+local ALERT_MONITOR_BIN = "/usr/sbin/dashboard-alert-monitor"
+local CRONTAB_FILE = "/etc/crontabs/root"
 local ISP_CACHE_FILE = "/tmp/dashboard-isp.json"
 local NET_STATE_FILE = "/tmp/dashboard-net.json"
 local CPU_STATE_FILE = "/tmp/dashboard-cpu.json"
@@ -1000,6 +1002,61 @@ if action == "import_backup" then
 	os.remove(PROBE_CACHE_FILE)
 	os.execute("sync")
 	send_json({ ok = true, restored = restored })
+	os.exit(0)
+end
+
+if action == "get_alerts" then
+	local cfg = read_json(ALERTS_FILE) or {
+		enabled = false,
+		provider = "telegram",
+		telegramBotToken = "",
+		telegramChatId = "",
+		webhookUrl = "",
+		tempThresholdC = 75,
+		routerTempThresholdC = 82,
+		notifyOfflineServers = true,
+		notifyOfflineCameras = true,
+		notifyWanDown = true,
+	}
+	send_json(cfg)
+	os.exit(0)
+end
+
+if action == "save_alerts" then
+	local len = tonumber(os.getenv("CONTENT_LENGTH") or "0") or 0
+	local body = len > 0 and (io.stdin:read(len) or "") or ""
+	local ok, parsed = pcall(cjson.decode, body)
+	if not ok or type(parsed) ~= "table" then
+		send_json({ ok = false, error = "Invalid alert config JSON" }, "400 Bad Request")
+		os.exit(0)
+	end
+	os.execute("mkdir -p /etc/dashboard")
+	write_file(ALERTS_FILE, cjson.encode(parsed))
+	-- Sync cron job cleanly
+	local cron_raw = read_file(CRONTAB_FILE) or ""
+	local kept = {}
+	for line in cron_raw:gmatch("[^\n]+") do
+		if not line:find("dashboard%-alert%-monitor") then
+			kept[#kept + 1] = line
+		end
+	end
+	if parsed.enabled then
+		kept[#kept + 1] = "*/5 * * * * " .. ALERT_MONITOR_BIN
+	end
+	write_file(CRONTAB_FILE, table.concat(kept, "\n") .. "\n")
+	os.execute("/etc/init.d/cron reload >/dev/null 2>&1; sync")
+	send_json({ ok = true })
+	os.exit(0)
+end
+
+if action == "test_alert" then
+	local out = run_cmd(ALERT_MONITOR_BIN .. " --test 2>&1")
+	local ok, parsed = pcall(cjson.decode, out)
+	if ok and type(parsed) == "table" then
+		send_json(parsed, parsed.ok and "200 OK" or "400 Bad Request")
+	else
+		send_json({ ok = false, message = out ~= "" and out or "Alert monitor failed" }, "500 Internal Server Error")
+	end
 	os.exit(0)
 end
 

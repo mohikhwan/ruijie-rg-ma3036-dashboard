@@ -1,4 +1,5 @@
 import type {
+  AlertConfig,
   ArmMiniServer,
   DashboardSettings,
   DashboardSnapshot,
@@ -417,6 +418,69 @@ export async function importDashboardBackup(
     return { ok: false, error: data.error || `HTTP ${res.status}` }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Import failed' }
+  }
+}
+
+export const DEFAULT_ALERT_CONFIG: AlertConfig = {
+  enabled: false,
+  provider: 'telegram',
+  telegramBotToken: '',
+  telegramChatId: '',
+  webhookUrl: '',
+  tempThresholdC: 75,
+  routerTempThresholdC: 82,
+  notifyOfflineServers: true,
+  notifyOfflineCameras: true,
+  notifyWanDown: true,
+}
+
+export async function fetchAlertConfig(settings: DashboardSettings): Promise<AlertConfig> {
+  const base = getApiBase(settings)
+  try {
+    const res = await fetchWithTimeout(
+      `${base}?action=get_alerts`,
+      { headers: { Accept: 'application/json' } },
+      4000
+    )
+    if (!res.ok) return DEFAULT_ALERT_CONFIG
+    const data = (await res.json()) as Partial<AlertConfig>
+    return { ...DEFAULT_ALERT_CONFIG, ...data }
+  } catch {
+    return DEFAULT_ALERT_CONFIG
+  }
+}
+
+export async function saveAlertConfig(
+  settings: DashboardSettings,
+  config: AlertConfig
+): Promise<{ ok: boolean }> {
+  const base = getApiBase(settings)
+  try {
+    const res = await fetchWithTimeout(
+      `${base}?action=save_alerts`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(config),
+      },
+      5000
+    )
+    return { ok: res.ok }
+  } catch {
+    return { ok: false }
+  }
+}
+
+export async function sendTestAlert(
+  settings: DashboardSettings
+): Promise<{ ok: boolean; message: string }> {
+  const base = getApiBase(settings)
+  try {
+    const res = await fetchWithTimeout(`${base}?action=test_alert`, { method: 'POST' }, 12000)
+    const data = (await res.json()) as { ok?: boolean; message?: string }
+    return { ok: Boolean(data.ok), message: data.message || `HTTP ${res.status}` }
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : 'Test failed' }
   }
 }
 

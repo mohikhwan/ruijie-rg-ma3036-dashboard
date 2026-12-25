@@ -205,6 +205,19 @@ export interface DashboardSnapshot {
   cameras: IpCamera[]
 }
 
+export interface AlertConfig {
+  enabled: boolean
+  provider: 'telegram' | 'ntfy' | 'discord'
+  telegramBotToken: string
+  telegramChatId: string
+  webhookUrl: string
+  tempThresholdC: number
+  routerTempThresholdC: number
+  notifyOfflineServers: boolean
+  notifyOfflineCameras: boolean
+  notifyWanDown: boolean
+}
+
 export interface DashboardSettings {
   routerUrl: string
   pollIntervalMs: number
