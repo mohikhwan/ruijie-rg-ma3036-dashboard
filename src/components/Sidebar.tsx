@@ -81,41 +81,42 @@ export const Sidebar: React.FC<SidebarProps> = ({
   ]
 
   const content = (
-    <aside className="flex h-full w-[256px] flex-col justify-between p-4">
-      <div>
-        {/* Brand Identity */}
-        <div className="mb-6 flex items-center justify-between px-2 pt-1">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 via-blue-500 to-indigo-600 text-white shadow-md shadow-sky-500/25">
-              <Router className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <h1 className="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-white">
-                  {hostname}
-                </h1>
-              </div>
-              <p className="font-mono-tabular text-[11px] text-slate-500 dark:text-slate-400">
-                {routerIp}
-              </p>
-            </div>
+    <aside className="flex h-full w-full flex-col p-4">
+      {/* Brand Identity */}
+      <div className="mb-4 flex shrink-0 items-center justify-between px-2 pt-0.5">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 via-blue-500 to-indigo-600 text-white shadow-md shadow-sky-500/25">
+            <Router className="h-5 w-5" />
           </div>
-
-          <button
-            type="button"
-            onClick={onCloseMobile}
-            className="rounded-xl p-1.5 text-slate-500 hover:bg-slate-200/60 dark:hover:bg-white/10 lg:hidden"
-            aria-label="Close sidebar"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <h1 className="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-white">
+                {hostname}
+              </h1>
+            </div>
+            <p className="font-mono-tabular text-[11px] text-slate-500 dark:text-slate-400">
+              {routerIp}
+            </p>
+          </div>
         </div>
 
+        <button
+          type="button"
+          onClick={onCloseMobile}
+          className="rounded-xl p-1.5 text-slate-500 hover:bg-slate-200/60 dark:hover:bg-white/10 lg:hidden"
+          aria-label="Close sidebar"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Scrollable Navigation Region */}
+      <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
         {/* Navigation Section */}
-        <div className="mb-2 px-2.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">
+        <div className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">
           Dashboard
         </div>
-        <nav className="space-y-1">
+        <nav className="space-y-0.5">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon
             const isActive = active === item.id
@@ -127,7 +128,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   onSelect(item.id)
                   onCloseMobile()
                 }}
-                className={`group flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-[13px] font-medium transition-all ${
+                className={`group flex w-full items-center justify-between rounded-xl px-3 py-2 text-[13px] font-medium transition-all ${
                   isActive
                     ? 'bg-sky-500/12 text-sky-700 shadow-[inset_0_0_0_1px_rgba(14,165,233,0.22)] dark:bg-sky-400/15 dark:text-sky-300'
                     : 'text-slate-600 hover:bg-slate-900/[0.04] hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/[0.06] dark:hover:text-white'
@@ -171,10 +172,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </nav>
 
         {/* LuCI Direct Shortcuts */}
-        <div className="mt-7 mb-2 px-2.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">
+        <div className="mt-5 mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">
           OpenWrt LuCI
         </div>
-        <div className="space-y-0.5">
+        <div className="space-y-0.5 pb-1">
           {luciLinks.map((link) => {
             const Icon = link.icon
             return (
@@ -183,7 +184,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 href={link.href}
                 target="_blank"
                 rel="noreferrer"
-                className="group flex items-center justify-between rounded-xl px-3 py-2 text-[12.5px] font-medium text-slate-500 transition-colors hover:bg-slate-900/[0.04] hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-slate-200"
+                className="group flex items-center justify-between rounded-xl px-3 py-1.5 text-[12.5px] font-medium text-slate-500 transition-colors hover:bg-slate-900/[0.04] hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-slate-200"
               >
                 <span className="flex items-center gap-2.5">
                   <Icon className="h-3.5 w-3.5 text-slate-400 group-hover:text-sky-500" />
@@ -197,7 +198,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* Footer Status Card */}
-      <div className="glass-inset rounded-2xl p-3">
+      <div className="glass-inset mt-3 shrink-0 rounded-2xl p-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span
@@ -240,7 +241,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <>
       {/* Desktop Frosted Sidebar */}
-      <div className="glass-panel-strong hidden lg:fixed lg:inset-y-4 lg:left-4 lg:z-30 lg:block lg:w-[256px] lg:rounded-3xl">
+      <div className="glass-panel-strong hidden lg:fixed lg:inset-y-4 lg:left-4 lg:z-30 lg:flex lg:w-[256px] lg:flex-col lg:overflow-hidden lg:rounded-3xl">
         {content}
       </div>
 
@@ -251,7 +252,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             className="absolute inset-0 bg-slate-950/35 backdrop-blur-sm"
             onClick={onCloseMobile}
           />
-          <div className="glass-panel-strong relative z-10 h-full w-[264px] shadow-2xl">
+          <div className="glass-panel-strong relative z-10 flex h-full w-[264px] flex-col overflow-hidden shadow-2xl">
             {content}
           </div>
         </div>
