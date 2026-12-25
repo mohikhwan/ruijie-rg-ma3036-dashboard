@@ -87,19 +87,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
   ]
 
   const renderContent = (isCollapsed: boolean) => (
-    <aside className={`flex h-full w-full flex-col ${isCollapsed ? 'px-2.5 py-4' : 'p-4'}`}>
+    <aside
+      className={`flex h-full w-full flex-col overflow-x-hidden ${
+        isCollapsed ? 'px-2 py-3' : 'p-4'
+      }`}
+    >
       {/* Brand Identity */}
       <div
-        className={`mb-4 flex shrink-0 items-center pt-0.5 ${
-          isCollapsed ? 'flex-col gap-2.5' : 'justify-between px-2'
+        className={`flex shrink-0 items-center pt-0.5 ${
+          isCollapsed ? 'mb-3 flex-col gap-2' : 'mb-4 justify-between px-2'
         }`}
       >
         <div
           className={`flex min-w-0 items-center ${isCollapsed ? 'justify-center' : 'gap-3'}`}
           title={isCollapsed ? `${hostname} (${routerIp})` : undefined}
         >
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 via-blue-500 to-indigo-600 text-white shadow-md shadow-sky-500/25">
-            <Router className="h-5 w-5" />
+          <div
+            className={`flex shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 via-blue-500 to-indigo-600 text-white shadow-md shadow-sky-500/25 ${
+              isCollapsed ? 'h-9 w-9' : 'h-10 w-10'
+            }`}
+          >
+            <Router className={isCollapsed ? 'h-4.5 w-4.5' : 'h-5 w-5'} />
           </div>
           {!isCollapsed && (
             <div className="min-w-0">
@@ -121,9 +129,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           onClick={onToggleCollapse}
           title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className={`hidden shrink-0 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-900/[0.06] hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white lg:flex ${
-            isCollapsed ? 'h-8 w-8' : 'h-8 w-8'
-          }`}
+          className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-900/[0.06] hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white lg:flex"
         >
           {isCollapsed ? (
             <PanelLeftOpen className="h-4 w-4" />
@@ -144,7 +150,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* Scrollable Navigation Region */}
-      <div className={`min-h-0 flex-1 overflow-y-auto ${isCollapsed ? '' : 'pr-0.5'}`}>
+      <div
+        className={`min-h-0 flex-1 overflow-y-auto overflow-x-hidden ${
+          isCollapsed ? 'no-scrollbar' : 'pr-0.5'
+        }`}
+      >
         {/* Navigation Section */}
         {isCollapsed ? (
           <div className="mx-2 mb-2 border-t border-slate-200/70 dark:border-white/10" />
@@ -153,7 +163,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             Dashboard
           </div>
         )}
-        <nav className={isCollapsed ? 'space-y-1.5' : 'space-y-0.5'}>
+        <nav className={isCollapsed ? 'space-y-1' : 'space-y-0.5'}>
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon
             const isActive = active === item.id
@@ -186,10 +196,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   onSelect(item.id)
                   onCloseMobile()
                 }}
-                className={`group relative flex w-full items-center rounded-xl text-[13px] font-medium transition-all ${
+                className={`group relative flex items-center rounded-xl text-[13px] font-medium transition-all ${
                   isCollapsed
-                    ? 'mx-auto h-10 w-10 justify-center p-0'
-                    : 'justify-between px-3 py-2'
+                    ? 'mx-auto h-9 w-9 justify-center p-0'
+                    : 'w-full justify-between px-3 py-2'
                 } ${
                   isActive
                     ? 'bg-sky-500/12 text-sky-700 shadow-[inset_0_0_0_1px_rgba(14,165,233,0.22)] dark:bg-sky-400/15 dark:text-sky-300'
@@ -208,7 +218,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </span>
 
                 {isCollapsed && compactCount !== null && compactCount > 0 && (
-                  <span className="font-mono-tabular absolute -top-0.5 -right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-sky-500 px-1 text-[9px] font-bold text-white shadow-xs">
+                  <span className="font-mono-tabular pointer-events-none absolute top-0.5 right-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-sky-500 px-1 text-[8.5px] leading-none font-bold text-white shadow-xs">
                     {compactCount}
                   </span>
                 )}
@@ -231,13 +241,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* LuCI Direct Shortcuts */}
         {isCollapsed ? (
-          <div className="mx-2 my-3 border-t border-slate-200/70 dark:border-white/10" />
+          <div className="mx-2 my-2 border-t border-slate-200/70 dark:border-white/10" />
         ) : (
           <div className="mt-5 mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">
             OpenWrt LuCI
           </div>
         )}
-        <div className={isCollapsed ? 'space-y-1 pb-1' : 'space-y-0.5 pb-1'}>
+        <div className={isCollapsed ? 'space-y-0.5 pb-1' : 'space-y-0.5 pb-1'}>
           {luciLinks.map((link) => {
             const Icon = link.icon
             return (
@@ -250,7 +260,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 aria-label={link.label}
                 className={`group flex items-center rounded-xl text-[12.5px] font-medium text-slate-500 transition-colors hover:bg-slate-900/[0.04] hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-slate-200 ${
                   isCollapsed
-                    ? 'mx-auto h-9 w-9 justify-center p-0'
+                    ? 'mx-auto h-8 w-8 justify-center p-0'
                     : 'justify-between px-3 py-1.5'
                 }`}
               >
@@ -269,19 +279,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Footer Status Card */}
       {isCollapsed ? (
-        <div className="glass-inset mt-3 flex shrink-0 flex-col items-center gap-2.5 rounded-2xl py-2.5">
-          <span
+        <div className="glass-inset mt-2 flex shrink-0 flex-col items-center gap-1.5 rounded-2xl py-2">
+          <div
             title={
               source === 'live'
                 ? `Router Connected (${routerIp} · ${fwTag})`
                 : `Standby Telemetry (${routerIp})`
             }
-            className={`h-2.5 w-2.5 rounded-full ${
-              source === 'live'
-                ? 'bg-emerald-500 animate-pulse-dot'
-                : 'bg-amber-500 animate-pulse-dot'
-            }`}
-          />
+            className="relative flex h-8 w-8 items-center justify-center rounded-xl text-slate-600 dark:text-slate-300"
+          >
+            <Router className="h-4 w-4" />
+            <span className="absolute top-0.5 right-0.5 flex h-2.5 w-2.5">
+              <span
+                className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 ${
+                  source === 'live' ? 'bg-emerald-400' : 'bg-amber-400'
+                }`}
+              />
+              <span
+                className={`relative inline-flex h-2.5 w-2.5 rounded-full ring-2 ring-white dark:ring-slate-900 ${
+                  source === 'live' ? 'bg-emerald-500' : 'bg-amber-500'
+                }`}
+              />
+            </span>
+          </div>
           <div className="w-6 border-t border-slate-200/70 dark:border-white/10" />
           <button
             type="button"
@@ -341,7 +361,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Desktop Frosted Sidebar */}
       <div
         className={`glass-panel-strong hidden transition-[width] duration-200 ease-out lg:fixed lg:inset-y-4 lg:left-4 lg:z-30 lg:flex lg:flex-col lg:overflow-hidden lg:rounded-3xl ${
-          collapsed ? 'lg:w-[76px]' : 'lg:w-[256px]'
+          collapsed ? 'lg:w-[72px]' : 'lg:w-[256px]'
         }`}
       >
         {renderContent(collapsed)}
