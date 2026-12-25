@@ -72,6 +72,12 @@ export interface DhcpClient {
   interface: string
   leaseExpires: string
   active: boolean
+  connectionType?: 'wifi' | 'lan'
+  band?: string
+  ssid?: string
+  rssi?: number
+  port?: number
+  linkSpeedMbps?: number
   rxKbps?: number
   txKbps?: number
 }

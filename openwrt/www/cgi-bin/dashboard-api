@@ -467,28 +467,107 @@ local function read_storage()
 	return res
 end
 
+local function normalize_mac_key(mac)
+	if not mac then return "" end
+	return string.upper((mac:gsub("[:%-]", "")))
+end
+
+local function format_mac_colon(raw_mac)
+	local clean = normalize_mac_key(raw_mac)
+	if #clean == 12 then
+		return string.format(
+			"%s:%s:%s:%s:%s:%s",
+			clean:sub(1, 2), clean:sub(3, 4), clean:sub(5, 6),
+			clean:sub(7, 8), clean:sub(9, 10), clean:sub(11, 12)
+		)
+	end
+	return string.upper(raw_mac or "")
+end
+
 local function read_clients()
 	local raw = read_file("/tmp/dhcp.leases") or ""
-	local clients = {}
+	local by_mac = {}
+	local order = {}
 	local now = os.time()
+
 	for line in raw:gmatch("[^\n]+") do
 		local exp_s, mac, ip, host = line:match("^(%d+)%s+(%S+)%s+(%S+)%s+(%S+)")
 		if ip and mac then
+			local key = normalize_mac_key(mac)
 			local exp = tonumber(exp_s) or 0
 			local rem = exp > now and (exp - now) or 0
 			local lease_str = (exp == 0)
 				and "Static Lease"
 				or string.format("%dh %dm", math.floor(rem / 3600), math.floor((rem % 3600) / 60))
-			clients[#clients + 1] = {
+			by_mac[key] = {
 				hostname = (host == "*" or not host) and ip or host,
 				ip = ip,
-				mac = string.upper(mac),
+				mac = format_mac_colon(mac),
 				interface = "br-lan",
 				leaseExpires = lease_str,
 				active = true,
 			}
+			order[#order + 1] = key
 		end
 	end
+
+	-- Enrich with Ruijie /etc/.laninfos.json (WiFi band, SSID, RSSI, LAN port, real active state)
+	local laninfos = read_json("/etc/.laninfos.json")
+	if type(laninfos) == "table" then
+		for _, item in ipairs(laninfos) do
+			if type(item) == "table" and item.mac and item.ip and item.ip ~= "" then
+				local key = normalize_mac_key(item.mac)
+				local existing = by_mac[key]
+				local is_wifi = (tonumber(item.connecttype) == 1)
+				local is_active = (tonumber(item.active) == 1)
+				local nego_kbps = tonumber(item.negorate) or 0
+				local link_mbps = nego_kbps > 0 and round_int(nego_kbps / 1000.0) or nil
+				local band = (item.band and item.band ~= "") and tostring(item.band) or nil
+				local ssid = (item.ssid and item.ssid ~= "") and tostring(item.ssid) or nil
+				local rssi = is_wifi and tonumber(item.rssi) or nil
+				local port = (not is_wifi) and tonumber(item.port) or nil
+				local item_host = (item.hostname and item.hostname ~= "") and tostring(item.hostname) or nil
+
+				if existing then
+					existing.active = is_active
+					existing.connectionType = is_wifi and "wifi" or "lan"
+					if band then existing.band = band end
+					if ssid then existing.ssid = ssid end
+					if rssi then existing.rssi = rssi end
+					if port then existing.port = port end
+					if link_mbps then existing.linkSpeedMbps = link_mbps end
+					if existing.hostname == existing.ip and item_host then
+						existing.hostname = item_host
+					end
+				else
+					by_mac[key] = {
+						hostname = item_host or item.ip,
+						ip = item.ip,
+						mac = format_mac_colon(item.mac),
+						interface = is_wifi and (band and ("WiFi " .. band) or "WiFi") or ("LAN" .. (port and (" P" .. port) or "")),
+						leaseExpires = "Static / ARP",
+						active = is_active,
+						connectionType = is_wifi and "wifi" or "lan",
+						band = band,
+						ssid = ssid,
+						rssi = rssi,
+						port = port,
+						linkSpeedMbps = link_mbps,
+					}
+					order[#order + 1] = key
+				end
+			end
+		end
+	end
+
+	local clients = {}
+	for _, key in ipairs(order) do
+		clients[#clients + 1] = by_mac[key]
+	end
+	table.sort(clients, function(a, b)
+		if a.active ~= b.active then return a.active end
+		return (a.ip or "") < (b.ip or "")
+	end)
 	return clients
 end
 

@@ -1,7 +1,8 @@
-import React from 'react'
+import React, { useState } from 'react'
 import {
   ArrowDown,
   ArrowUp,
+  Cable,
   Laptop,
   Network,
   Radio,
@@ -28,11 +29,21 @@ function clientIcon(hostname: string) {
   return Laptop
 }
 
+type ClientFilter = 'all' | 'online' | '5G' | '2.4G' | 'lan'
+
+function rssiTone(rssi?: number): string {
+  if (rssi === undefined) return 'text-slate-400'
+  if (rssi >= -60) return 'text-emerald-600 dark:text-emerald-400'
+  if (rssi >= -72) return 'text-amber-600 dark:text-amber-400'
+  return 'text-rose-600 dark:text-rose-400'
+}
+
 export const NetworkView: React.FC<NetworkViewProps> = ({
   snapshot,
   history,
   searchQuery,
 }) => {
+  const [clientFilter, setClientFilter] = useState<ClientFilter>('all')
   const { interfaces, clients } = snapshot
 
   const filteredInterfaces = interfaces.filter((iface) => {
@@ -47,14 +58,22 @@ export const NetworkView: React.FC<NetworkViewProps> = ({
   })
 
   const filteredClients = clients.filter((c) => {
+    if (clientFilter === 'online' && !c.active) return false
+    if (clientFilter === '5G' && c.band !== '5G') return false
+    if (clientFilter === '2.4G' && c.band !== '2.4G') return false
+    if (clientFilter === 'lan' && c.connectionType !== 'lan') return false
     if (!searchQuery.trim()) return true
     const q = searchQuery.toLowerCase()
     return (
       c.hostname.toLowerCase().includes(q) ||
       c.ip.includes(q) ||
-      c.mac.toLowerCase().includes(q)
+      c.mac.toLowerCase().includes(q) ||
+      (c.ssid ?? '').toLowerCase().includes(q) ||
+      (c.band ?? '').toLowerCase().includes(q)
     )
   })
+
+  const activeCount = clients.filter((c) => c.active).length
 
   return (
     <div className="space-y-5">
@@ -175,14 +194,40 @@ export const NetworkView: React.FC<NetworkViewProps> = ({
 
       {/* DHCP Leases & Active Clients Table */}
       <section className="glass-panel rounded-3xl p-5 sm:p-6">
-        <div className="mb-4 flex items-center justify-between">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-slate-900 dark:text-white">
-              Connected Clients &amp; DHCP Leases
+              Connected Clients &amp; WiFi / LAN Topology
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {filteredClients.length} devices visible on <span className="font-mono-tabular">192.168.20.0/24</span>
+              {activeCount} active / {clients.length} total devices on{' '}
+              <span className="font-mono-tabular">192.168.20.0/24</span>
             </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1 rounded-xl bg-slate-900/[0.05] p-1 dark:bg-white/[0.06]">
+            {(
+              [
+                { id: 'all', label: 'All' },
+                { id: 'online', label: 'Online' },
+                { id: '5G', label: 'WiFi 5G' },
+                { id: '2.4G', label: 'WiFi 2.4G' },
+                { id: 'lan', label: 'Wired LAN' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setClientFilter(tab.id)}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  clientFilter === tab.id
+                    ? 'bg-white text-slate-900 shadow-xs dark:bg-white/15 dark:text-white'
+                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -191,16 +236,17 @@ export const NetworkView: React.FC<NetworkViewProps> = ({
             <thead>
               <tr className="border-b border-slate-200/70 text-[11px] uppercase tracking-wider text-slate-400 dark:border-white/10">
                 <th className="pb-3 font-semibold">Device</th>
-                <th className="pb-3 font-semibold">IPv4</th>
-                <th className="pb-3 font-semibold">MAC Address</th>
-                <th className="pb-3 font-semibold">Interface</th>
+                <th className="pb-3 font-semibold">IPv4 / MAC</th>
+                <th className="pb-3 font-semibold">Connection</th>
+                <th className="pb-3 font-semibold">Signal / Link</th>
                 <th className="pb-3 font-semibold">Lease</th>
-                <th className="pb-3 text-right font-semibold">Activity</th>
+                <th className="pb-3 text-right font-semibold">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/50 dark:divide-white/[0.06]">
               {filteredClients.map((client) => {
                 const Icon = clientIcon(client.hostname)
+                const isWifi = client.connectionType === 'wifi'
                 return (
                   <tr
                     key={`${client.ip}-${client.mac}`}
@@ -208,22 +254,62 @@ export const NetworkView: React.FC<NetworkViewProps> = ({
                   >
                     <td className="py-3 pr-4">
                       <div className="flex items-center gap-2.5">
-                        <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900/[0.04] text-slate-600 dark:bg-white/[0.07] dark:text-slate-300">
+                        <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-900/[0.04] text-slate-600 dark:bg-white/[0.07] dark:text-slate-300">
                           <Icon className="h-4 w-4" />
+                          <span
+                            className={`absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full ring-2 ring-white dark:ring-slate-900 ${
+                              client.active ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'
+                            }`}
+                          />
                         </div>
-                        <span className="font-semibold text-slate-800 dark:text-slate-100">
+                        <span className="max-w-[180px] truncate font-semibold text-slate-800 dark:text-slate-100">
                           {client.hostname}
                         </span>
                       </div>
                     </td>
-                    <td className="font-mono-tabular py-3 pr-4 font-medium text-sky-700 dark:text-sky-300">
-                      {client.ip}
+                    <td className="font-mono-tabular py-3 pr-4">
+                      <div className="font-medium text-sky-700 dark:text-sky-300">{client.ip}</div>
+                      <div className="text-[10.5px] text-slate-400">{client.mac}</div>
                     </td>
-                    <td className="font-mono-tabular py-3 pr-4 text-slate-500 dark:text-slate-400">
-                      {client.mac}
+                    <td className="py-3 pr-4">
+                      {isWifi ? (
+                        <div className="flex flex-col">
+                          <span className="inline-flex w-fit items-center gap-1 rounded-lg bg-sky-500/12 px-2 py-0.5 text-[10.5px] font-semibold text-sky-700 dark:text-sky-300">
+                            <Wifi className="h-3 w-3" />
+                            WiFi {client.band || ''}
+                          </span>
+                          {client.ssid && (
+                            <span className="mt-0.5 text-[10.5px] text-slate-400">{client.ssid}</span>
+                          )}
+                        </div>
+                      ) : client.connectionType === 'lan' ? (
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-indigo-500/12 px-2 py-0.5 text-[10.5px] font-semibold text-indigo-700 dark:text-indigo-300">
+                          <Cable className="h-3 w-3" />
+                          LAN{client.port ? ` Port ${client.port}` : ''}
+                        </span>
+                      ) : (
+                        <span className="font-mono-tabular text-slate-500">{client.interface}</span>
+                      )}
                     </td>
-                    <td className="font-mono-tabular py-3 pr-4 text-slate-500 dark:text-slate-400">
-                      {client.interface}
+                    <td className="font-mono-tabular py-3 pr-4">
+                      {isWifi && client.rssi !== undefined ? (
+                        <div>
+                          <span className={`font-semibold ${rssiTone(client.rssi)}`}>
+                            {client.rssi} dBm
+                          </span>
+                          {client.linkSpeedMbps ? (
+                            <div className="text-[10.5px] text-slate-400">
+                              {client.linkSpeedMbps} Mbps
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : client.linkSpeedMbps ? (
+                        <span className="font-semibold text-slate-700 dark:text-slate-200">
+                          {client.linkSpeedMbps} Mbps
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
                     </td>
                     <td className="py-3 pr-4">
                       <span
@@ -236,8 +322,16 @@ export const NetworkView: React.FC<NetworkViewProps> = ({
                         {client.leaseExpires}
                       </span>
                     </td>
-                    <td className="font-mono-tabular py-3 text-right text-slate-600 dark:text-slate-300">
-                      {client.rxKbps ? `${(client.rxKbps / 1000).toFixed(1)} Mbps` : 'Idle'}
+                    <td className="py-3 text-right">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
+                          client.active
+                            ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-slate-200/70 text-slate-500 dark:bg-white/10 dark:text-slate-400'
+                        }`}
+                      >
+                        {client.active ? 'Online' : 'Idle'}
+                      </span>
                     </td>
                   </tr>
                 )
