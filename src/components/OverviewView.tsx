@@ -52,6 +52,7 @@ interface OverviewViewProps {
   onOpenServersPage: () => void
   onInspectServer: (server: ArmMiniServer) => void
   onEditServer: (server: ArmMiniServer) => void
+  onReorderServers: (fromId: string, toId: string) => void
   searchQuery: string
 }
 
@@ -76,9 +77,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onOpenServersPage,
   onInspectServer,
   onEditServer,
+  onReorderServers,
   searchQuery,
 }) => {
   const [copiedIp, setCopiedIp] = useState(false)
+  const [draggedId, setDraggedId] = useState<string | null>(null)
+  const [dragOverId, setDragOverId] = useState<string | null>(null)
 
   const { isp, system, memory, storage, interfaces, conntrack, servers } = snapshot
   const wan = interfaces.find((i) => i.id === 'wan') ?? interfaces[0]
@@ -537,6 +541,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                 Amlogic &amp; Armbian cluster · {totalContainers} running containers · Avg{' '}
                 <span className="font-mono-tabular">{avgServerTemp}°C</span>
+                {filteredServers.length > 1 && (
+                  <span className="ml-2 hidden text-[11px] text-slate-400 sm:inline">
+                    · Drag cards to reorder
+                  </span>
+                )}
               </p>
             </div>
           </div>
@@ -558,6 +567,27 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               server={srv}
               onSelect={onInspectServer}
               onEdit={onEditServer}
+              draggable={filteredServers.length > 1}
+              isDragging={draggedId === srv.id}
+              isDragOver={dragOverId === srv.id}
+              onDragStart={(id) => setDraggedId(id)}
+              onDragOver={(_, id) => {
+                if (draggedId && draggedId !== id) setDragOverId(id)
+              }}
+              onDragLeave={(id) => {
+                if (dragOverId === id) setDragOverId(null)
+              }}
+              onDrop={(targetId) => {
+                if (draggedId && draggedId !== targetId) {
+                  onReorderServers(draggedId, targetId)
+                }
+                setDraggedId(null)
+                setDragOverId(null)
+              }}
+              onDragEnd={() => {
+                setDraggedId(null)
+                setDragOverId(null)
+              }}
             />
           ))}
         </div>

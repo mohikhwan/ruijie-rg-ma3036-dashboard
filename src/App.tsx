@@ -56,6 +56,7 @@ export const App: React.FC = () => {
   serversRef.current = servers
   const settingsRef = useRef(settings)
   settingsRef.current = settings
+  const serverMutationVersionRef = useRef(0)
 
   useEffect(() => {
     const root = document.documentElement
@@ -75,23 +76,37 @@ export const App: React.FC = () => {
 
   const pollNow = useCallback(async () => {
     setIsRefreshing(true)
+    const versionBefore = serverMutationVersionRef.current
     const { snapshot: next, liveError: err } = await fetchDashboardSnapshot(
       settingsRef.current,
       serversRef.current
     )
-    setSnapshot(next)
+
+    let mergedServers = next.servers
+    if (next.source === 'live' && serverMutationVersionRef.current !== versionBefore) {
+      // Preserve freshly mutated/reordered local list while merging updated live telemetry by id
+      const liveById = new Map(next.servers.map((s) => [s.id, s]))
+      mergedServers = serversRef.current.map((localSrv) => liveById.get(localSrv.id) ?? localSrv)
+    }
+
+    const finalSnapshot =
+      mergedServers === next.servers ? next : { ...next, servers: mergedServers }
+
+    setSnapshot(finalSnapshot)
     setLiveError(err)
 
-    if (next.source === 'live') {
-      setServers(next.servers)
-      const wan = next.interfaces.find((i) => i.id === 'wan') ?? next.interfaces[0]
-      const memPct = Math.round((next.memory.usedMb / Math.max(next.memory.totalMb, 1)) * 100)
+    if (finalSnapshot.source === 'live') {
+      setServers(finalSnapshot.servers)
+      const wan = finalSnapshot.interfaces.find((i) => i.id === 'wan') ?? finalSnapshot.interfaces[0]
+      const memPct = Math.round(
+        (finalSnapshot.memory.usedMb / Math.max(finalSnapshot.memory.totalMb, 1)) * 100
+      )
       setHistory((prev) => [
         ...prev.slice(-(MAX_HISTORY - 1)),
         {
           time: new Date().toLocaleTimeString(),
-          cpu: next.system.cpuUsagePercent,
-          temp: next.system.temperatureC,
+          cpu: finalSnapshot.system.cpuUsagePercent,
+          temp: finalSnapshot.system.temperatureC,
           rxMbps: wan?.rxMbps ?? 0,
           txMbps: wan?.txMbps ?? 0,
           memPercent: memPct,
@@ -101,7 +116,7 @@ export const App: React.FC = () => {
 
     setSelectedServer((curr) => {
       if (!curr) return null
-      return next.servers.find((s) => s.id === curr.id) ?? curr
+      return finalSnapshot.servers.find((s) => s.id === curr.id) ?? curr
     })
 
     setIsRefreshing(false)
@@ -134,6 +149,7 @@ export const App: React.FC = () => {
     const nextServers = exists
       ? servers.map((item) => (item.id === srv.id ? srv : item))
       : [...servers, srv]
+    serverMutationVersionRef.current += 1
     setServers(nextServers)
     setSnapshot((prev) => ({ ...prev, servers: nextServers }))
     const { savedToRouter } = await persistServersToBackend(settings, nextServers)
@@ -147,10 +163,32 @@ export const App: React.FC = () => {
   const handleDeleteServer = async (id: string) => {
     const removed = servers.find((s) => s.id === id)
     const nextServers = servers.filter((s) => s.id !== id)
+    serverMutationVersionRef.current += 1
     setServers(nextServers)
     setSnapshot((prev) => ({ ...prev, servers: nextServers }))
     await persistServersToBackend(settings, nextServers)
     if (removed) showToast(`Removed ${removed.name} from fleet.`)
+  }
+
+  const handleReorderServers = async (fromId: string, toId: string) => {
+    const current = serversRef.current
+    const fromIdx = current.findIndex((s) => s.id === fromId)
+    const toIdx = current.findIndex((s) => s.id === toId)
+    if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return
+
+    const nextServers = [...current]
+    const [moved] = nextServers.splice(fromIdx, 1)
+    nextServers.splice(toIdx, 0, moved)
+
+    serverMutationVersionRef.current += 1
+    setServers(nextServers)
+    setSnapshot((prev) => ({ ...prev, servers: nextServers }))
+    const { savedToRouter } = await persistServersToBackend(settingsRef.current, nextServers)
+    showToast(
+      savedToRouter
+        ? 'Server order saved to router.'
+        : 'Server order updated locally.'
+    )
   }
 
   const onlineServerCount = snapshot.servers.filter((s) => s.status !== 'offline').length
@@ -208,6 +246,7 @@ export const App: React.FC = () => {
                 setEditServerRequest(srv)
                 setSection('servers')
               }}
+              onReorderServers={(fromId, toId) => void handleReorderServers(fromId, toId)}
               searchQuery={searchQuery}
             />
           )}
@@ -221,6 +260,7 @@ export const App: React.FC = () => {
               onSelectServer={setSelectedServer}
               onSaveServer={handleSaveServer}
               onDeleteServer={handleDeleteServer}
+              onReorderServers={(fromId, toId) => void handleReorderServers(fromId, toId)}
               onPingServer={(srv) => pingMiniServer(settings, srv)}
               searchQuery={searchQuery}
             />

@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Check, Edit3, ExternalLink, Terminal } from 'lucide-react'
+import { Check, Edit3, ExternalLink, GripVertical, Terminal } from 'lucide-react'
 import type { ArmMiniServer } from '../types/dashboard'
 import { formatShortUptime, tempStatus } from '../utils/format'
 import { RingGauge } from './Charts'
@@ -8,12 +8,28 @@ interface ServerCardProps {
   server: ArmMiniServer
   onSelect: (server: ArmMiniServer) => void
   onEdit?: (server: ArmMiniServer) => void
+  draggable?: boolean
+  isDragging?: boolean
+  isDragOver?: boolean
+  onDragStart?: (id: string) => void
+  onDragOver?: (e: React.DragEvent, id: string) => void
+  onDragLeave?: (id: string) => void
+  onDrop?: (id: string) => void
+  onDragEnd?: () => void
 }
 
 export const ServerCard: React.FC<ServerCardProps> = ({
   server: srv,
   onSelect,
   onEdit,
+  draggable = false,
+  isDragging = false,
+  isDragOver = false,
+  onDragStart,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+  onDragEnd,
 }) => {
   const [copied, setCopied] = useState(false)
 
@@ -30,13 +46,54 @@ export const ServerCard: React.FC<ServerCardProps> = ({
 
   return (
     <article
+      draggable={draggable}
+      onDragStart={(e) => {
+        if (!draggable) return
+        e.dataTransfer.effectAllowed = 'move'
+        e.dataTransfer.setData('text/plain', srv.id)
+        onDragStart?.(srv.id)
+      }}
+      onDragOver={(e) => {
+        if (!draggable) return
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'move'
+        onDragOver?.(e, srv.id)
+      }}
+      onDragLeave={() => {
+        if (!draggable) return
+        onDragLeave?.(srv.id)
+      }}
+      onDrop={(e) => {
+        if (!draggable) return
+        e.preventDefault()
+        onDrop?.(srv.id)
+      }}
+      onDragEnd={() => {
+        if (!draggable) return
+        onDragEnd?.()
+      }}
       onClick={() => onSelect(srv)}
-      className="glass-panel glass-panel-hover cursor-pointer rounded-3xl p-4 sm:p-5"
+      className={`glass-panel glass-panel-hover cursor-pointer rounded-3xl p-4 transition-all duration-150 sm:p-5 ${
+        isDragging ? 'scale-[0.985] opacity-45 ring-2 ring-sky-400/50' : ''
+      } ${
+        isDragOver && !isDragging
+          ? 'ring-2 ring-sky-500/80 border-sky-400/70 bg-sky-50/45 dark:bg-sky-500/10'
+          : ''
+      }`}
     >
       {/* Header */}
       <div className="flex items-start justify-between gap-2.5">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
+            {draggable && (
+              <span
+                title="Drag to reorder"
+                onClick={(e) => e.stopPropagation()}
+                className="-ml-1 inline-flex shrink-0 cursor-grab items-center text-slate-300 transition-colors hover:text-slate-500 active:cursor-grabbing dark:text-slate-600 dark:hover:text-slate-300"
+              >
+                <GripVertical className="h-4 w-4" />
+              </span>
+            )}
             <span
               className={`h-2.5 w-2.5 shrink-0 rounded-full ${
                 srv.status === 'online'

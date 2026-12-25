@@ -6,6 +6,7 @@ import {
   Cpu,
   Edit3,
   ExternalLink,
+  GripVertical,
   HardDrive,
   Layers,
   LayoutGrid,
@@ -31,6 +32,7 @@ interface MiniServersViewProps {
   onSelectServer: (server: ArmMiniServer | null) => void
   onSaveServer: (server: ArmMiniServer) => Promise<void>
   onDeleteServer: (id: string) => Promise<void>
+  onReorderServers: (fromId: string, toId: string) => void
   onPingServer: (server: ArmMiniServer) => Promise<{ reachable: boolean; latencyMs: number; message: string }>
   searchQuery: string
 }
@@ -88,6 +90,7 @@ export const MiniServersView: React.FC<MiniServersViewProps> = ({
   onSelectServer,
   onSaveServer,
   onDeleteServer,
+  onReorderServers,
   onPingServer,
   searchQuery,
 }) => {
@@ -99,6 +102,8 @@ export const MiniServersView: React.FC<MiniServersViewProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [pingOutput, setPingOutput] = useState<Record<string, string>>({})
   const [pingingId, setPingingId] = useState<string | null>(null)
+  const [draggedId, setDraggedId] = useState<string | null>(null)
+  const [dragOverId, setDragOverId] = useState<string | null>(null)
 
   const onlineList = servers.filter((s) => s.status !== 'offline')
   const totalRamUsed = servers.reduce((a, s) => a + s.memUsedMb, 0)
@@ -363,6 +368,27 @@ export const MiniServersView: React.FC<MiniServersViewProps> = ({
               server={srv}
               onSelect={onSelectServer}
               onEdit={openEditModal}
+              draggable={filtered.length > 1}
+              isDragging={draggedId === srv.id}
+              isDragOver={dragOverId === srv.id}
+              onDragStart={(id) => setDraggedId(id)}
+              onDragOver={(_, id) => {
+                if (draggedId && draggedId !== id) setDragOverId(id)
+              }}
+              onDragLeave={(id) => {
+                if (dragOverId === id) setDragOverId(null)
+              }}
+              onDrop={(targetId) => {
+                if (draggedId && draggedId !== targetId) {
+                  onReorderServers(draggedId, targetId)
+                }
+                setDraggedId(null)
+                setDragOverId(null)
+              }}
+              onDragEnd={() => {
+                setDraggedId(null)
+                setDragOverId(null)
+              }}
             />
           ))}
         </div>
@@ -386,11 +412,52 @@ export const MiniServersView: React.FC<MiniServersViewProps> = ({
               {filtered.map((srv) => (
                 <tr
                   key={srv.id}
+                  draggable={filtered.length > 1}
+                  onDragStart={(e) => {
+                    e.dataTransfer.effectAllowed = 'move'
+                    e.dataTransfer.setData('text/plain', srv.id)
+                    setDraggedId(srv.id)
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault()
+                    e.dataTransfer.dropEffect = 'move'
+                    if (draggedId && draggedId !== srv.id) setDragOverId(srv.id)
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverId === srv.id) setDragOverId(null)
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    if (draggedId && draggedId !== srv.id) {
+                      onReorderServers(draggedId, srv.id)
+                    }
+                    setDraggedId(null)
+                    setDragOverId(null)
+                  }}
+                  onDragEnd={() => {
+                    setDraggedId(null)
+                    setDragOverId(null)
+                  }}
                   onClick={() => onSelectServer(srv)}
-                  className="cursor-pointer transition-colors hover:bg-slate-900/[0.025] dark:hover:bg-white/[0.03]"
+                  className={`cursor-pointer transition-colors hover:bg-slate-900/[0.025] dark:hover:bg-white/[0.03] ${
+                    draggedId === srv.id ? 'opacity-45' : ''
+                  } ${
+                    dragOverId === srv.id && draggedId !== srv.id
+                      ? 'bg-sky-50/70 dark:bg-sky-500/15'
+                      : ''
+                  }`}
                 >
                   <td className="py-3 pr-4">
                     <div className="flex items-center gap-2">
+                      {filtered.length > 1 && (
+                        <span
+                          title="Drag to reorder"
+                          onClick={(e) => e.stopPropagation()}
+                          className="cursor-grab text-slate-300 hover:text-slate-500 active:cursor-grabbing dark:text-slate-600"
+                        >
+                          <GripVertical className="h-3.5 w-3.5" />
+                        </span>
+                      )}
                       <span
                         className={`h-2 w-2 rounded-full ${
                           srv.status === 'online'
