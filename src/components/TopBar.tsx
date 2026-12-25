@@ -373,7 +373,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   return (
     <header
       ref={headerRef}
-      className="glass-panel-strong sticky top-2 z-30 mb-5 rounded-2xl px-3 py-2.5 sm:top-3 sm:px-5 sm:py-3"
+      className="glass-navbar sticky top-2 z-30 mb-5 rounded-2xl px-3 py-2.5 sm:top-3 sm:px-5 sm:py-3"
     >
       <div className="flex flex-nowrap items-center justify-between gap-2 sm:gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
@@ -409,7 +409,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 setDropdownOpen(true)
               }}
               placeholder="Search servers, IPs, logs..."
-              className="w-52 rounded-xl border border-slate-200/80 bg-white/70 py-1.5 pr-12 pl-8 text-xs text-slate-800 placeholder-slate-400 outline-none transition-all focus:w-64 focus:border-sky-400 focus:ring-2 focus:ring-sky-500/15 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-100 dark:placeholder-slate-500"
+              className="w-52 rounded-xl border border-slate-200/90 bg-slate-100/80 py-1.5 pr-12 pl-8 text-xs text-slate-800 placeholder-slate-400 outline-none transition-all focus:w-64 focus:border-sky-400 focus:bg-white focus:ring-2 focus:ring-sky-500/15 dark:border-white/12 dark:bg-white/[0.08] dark:text-slate-100 dark:placeholder-slate-400 dark:focus:bg-white/[0.12]"
             />
             {searchQuery ? (
               <button
@@ -565,7 +565,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
       {/* Active Alerts Dropdown */}
       {alertsOpen && (
-        <div className="glass-panel-strong absolute right-0 top-full z-40 mt-2 w-full max-w-sm rounded-2xl p-3 shadow-2xl">
+        <div className="glass-navbar absolute right-0 top-full z-40 mt-2 w-full max-w-sm rounded-2xl p-3 shadow-2xl">
           <div className="mb-2 flex items-center justify-between px-1">
             <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">
               Active Health Alerts ({activeAlerts.length})
@@ -615,7 +615,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
       {/* Global Search Quick-Jump Results Panel */}
       {showResults && (
-        <div className="glass-panel-strong absolute right-0 left-0 top-full z-40 mt-2 max-h-[65vh] overflow-y-auto rounded-2xl p-3 shadow-2xl">
+        <div className="glass-navbar absolute right-0 left-0 top-full z-40 mt-2 max-h-[65vh] overflow-y-auto rounded-2xl p-3 shadow-2xl">
           <div className="mb-2 flex items-center justify-between px-1.5 text-[11px] text-slate-500 dark:text-slate-400">
             <span>
               {searchResults.total > 0
