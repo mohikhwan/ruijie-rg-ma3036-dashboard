@@ -4,10 +4,12 @@ import {
   AlertTriangle,
   Bell,
   Camera,
+  Check,
   ExternalLink,
   Laptop,
   LogOut,
   Menu,
+  Monitor,
   Moon,
   Network,
   RefreshCw,
@@ -23,14 +25,16 @@ import type {
   IpCamera,
   NavSection,
   QuickAppLink,
+  ThemeMode,
 } from '../types/dashboard'
 
 interface TopBarProps {
   section: NavSection
   searchQuery: string
   onSearchChange: (value: string) => void
-  darkMode: boolean
-  onToggleDark: () => void
+  themeMode: ThemeMode
+  resolvedDark: boolean
+  onChangeTheme: (mode: ThemeMode) => void
   onRefresh: () => void
   isRefreshing: boolean
   source: 'live' | 'fallback'
@@ -98,8 +102,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   section,
   searchQuery,
   onSearchChange,
-  darkMode,
-  onToggleDark,
+  themeMode,
+  resolvedDark,
+  onChangeTheme,
   onRefresh,
   isRefreshing,
   source,
@@ -118,6 +123,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [alertsOpen, setAlertsOpen] = useState(false)
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false)
   const [readAlertIds, setReadAlertIds] = useState<string[]>(() => loadReadAlertIds())
   const headerRef = useRef<HTMLElement>(null)
   const desktopSearchRef = useRef<HTMLInputElement>(null)
@@ -236,12 +242,14 @@ export const TopBar: React.FC<TopBarProps> = ({
       if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
         setDropdownOpen(false)
         setAlertsOpen(false)
+        setThemeMenuOpen(false)
       }
     }
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setDropdownOpen(false)
         setAlertsOpen(false)
+        setThemeMenuOpen(false)
         return
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -470,6 +478,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               const nextOpen = !alertsOpen
               setAlertsOpen(nextOpen)
               setDropdownOpen(false)
+              setThemeMenuOpen(false)
               if (nextOpen && activeAlerts.length > 0) {
                 markAllAlertsRead()
               }
@@ -507,16 +516,86 @@ export const TopBar: React.FC<TopBarProps> = ({
             <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin text-sky-500' : ''}`} />
           </button>
 
-          {/* Theme Switcher */}
-          <button
-            type="button"
-            onClick={onToggleDark}
-            title={darkMode ? 'Switch to Crisp Light Glass' : 'Switch to Dark Glass'}
-            className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200/80 bg-white/70 text-slate-600 transition-colors hover:bg-white hover:text-amber-500 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/10"
-            aria-label="Toggle color theme"
-          >
-            {darkMode ? <Sun className="h-3.5 w-3.5 text-amber-400" /> : <Moon className="h-3.5 w-3.5" />}
-          </button>
+          {/* Theme Switcher (Light / Dark / Auto) */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setThemeMenuOpen((o) => !o)
+                setAlertsOpen(false)
+                setDropdownOpen(false)
+              }}
+              title={
+                themeMode === 'auto'
+                  ? `Theme: Auto (${resolvedDark ? 'Dark' : 'Light'})`
+                  : `Theme: ${themeMode === 'dark' ? 'Dark' : 'Light'}`
+              }
+              className={`flex h-8 items-center justify-center gap-1 rounded-xl border px-2 transition-colors ${
+                themeMenuOpen
+                  ? 'border-sky-400/60 bg-sky-500/12 text-sky-600 dark:text-sky-400'
+                  : 'border-slate-200/80 bg-white/70 text-slate-600 hover:bg-white hover:text-amber-500 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/10'
+              }`}
+              aria-label="Choose color theme"
+              aria-expanded={themeMenuOpen}
+            >
+              {themeMode === 'auto' ? (
+                <Monitor className="h-3.5 w-3.5 text-sky-500 dark:text-sky-400" />
+              ) : themeMode === 'dark' ? (
+                <Moon className="h-3.5 w-3.5 text-indigo-400" />
+              ) : (
+                <Sun className="h-3.5 w-3.5 text-amber-500" />
+              )}
+              {themeMode === 'auto' && (
+                <span className="hidden text-[10.5px] font-semibold text-slate-600 dark:text-slate-300 sm:inline">
+                  Auto
+                </span>
+              )}
+            </button>
+
+            {themeMenuOpen && (
+              <div className="glass-navbar absolute right-0 top-full z-40 mt-2 w-44 rounded-2xl bg-white/[0.98] p-1.5 shadow-2xl dark:bg-slate-900/[0.98]">
+                {(
+                  [
+                    { id: 'light', label: 'Light', sub: 'Crisp Light Glass', icon: Sun },
+                    { id: 'dark', label: 'Dark', sub: 'Deep Slate Glass', icon: Moon },
+                    {
+                      id: 'auto',
+                      label: 'Auto',
+                      sub: `System (${resolvedDark ? 'Dark' : 'Light'})`,
+                      icon: Monitor,
+                    },
+                  ] as const
+                ).map((opt) => {
+                  const OptIcon = opt.icon
+                  const selected = themeMode === opt.id
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        onChangeTheme(opt.id)
+                        setThemeMenuOpen(false)
+                      }}
+                      className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs transition-colors ${
+                        selected
+                          ? 'bg-sky-500/12 text-sky-700 dark:bg-sky-400/15 dark:text-sky-300'
+                          : 'text-slate-700 hover:bg-slate-900/[0.04] dark:text-slate-200 dark:hover:bg-white/[0.06]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <OptIcon className="h-3.5 w-3.5 shrink-0" />
+                        <span>
+                          <span className="block font-semibold leading-tight">{opt.label}</span>
+                          <span className="block text-[10px] text-slate-400">{opt.sub}</span>
+                        </span>
+                      </span>
+                      {selected && <Check className="h-3.5 w-3.5 shrink-0 text-sky-500" />}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
 
           {/* Logout */}
           <button
@@ -565,7 +644,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
       {/* Active Alerts Dropdown */}
       {alertsOpen && (
-        <div className="glass-navbar absolute right-0 top-full z-40 mt-2 w-full max-w-sm rounded-2xl p-3 shadow-2xl">
+        <div className="glass-navbar absolute right-0 top-full z-40 mt-2 w-full max-w-sm rounded-2xl bg-white/[0.98] p-3 shadow-2xl dark:bg-slate-900/[0.98]">
           <div className="mb-2 flex items-center justify-between px-1">
             <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">
               Active Health Alerts ({activeAlerts.length})
@@ -615,7 +694,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
       {/* Global Search Quick-Jump Results Panel */}
       {showResults && (
-        <div className="glass-navbar absolute right-0 left-0 top-full z-40 mt-2 max-h-[65vh] overflow-y-auto rounded-2xl p-3 shadow-2xl">
+        <div className="glass-navbar absolute right-0 left-0 top-full z-40 mt-2 max-h-[65vh] overflow-y-auto rounded-2xl bg-white/[0.98] p-3 shadow-2xl dark:bg-slate-900/[0.98]">
           <div className="mb-2 flex items-center justify-between px-1.5 text-[11px] text-slate-500 dark:text-slate-400">
             <span>
               {searchResults.total > 0

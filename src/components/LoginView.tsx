@@ -1,17 +1,18 @@
 import React, { useState } from 'react'
-import { AlertCircle, Eye, EyeOff, Lock, Moon, Router, ShieldCheck, Sun, User } from 'lucide-react'
+import { AlertCircle, Eye, EyeOff, Lock, Monitor, Moon, Router, ShieldCheck, Sun, User } from 'lucide-react'
+import type { ThemeMode } from '../types/dashboard'
 
 interface LoginViewProps {
   onLogin: (username: string, password: string) => Promise<{ ok: boolean; error?: string }>
-  darkMode: boolean
-  onToggleDark: () => void
+  themeMode: ThemeMode
+  onChangeTheme: (mode: ThemeMode) => void
   routerHost: string
 }
 
 export const LoginView: React.FC<LoginViewProps> = ({
   onLogin,
-  darkMode,
-  onToggleDark,
+  themeMode,
+  onChangeTheme,
   routerHost,
 }) => {
   const [username, setUsername] = useState('root')
@@ -37,15 +38,34 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
   return (
     <div className="glass-canvas relative flex min-h-screen items-center justify-center px-4 py-10 text-slate-900 dark:text-slate-100">
-      <button
-        type="button"
-        onClick={onToggleDark}
-        title={darkMode ? 'Switch to Crisp Light Glass' : 'Switch to Dark Glass'}
-        className="glass-panel fixed top-4 right-4 flex h-9 w-9 items-center justify-center rounded-xl text-slate-600 transition-colors hover:text-amber-500 dark:text-slate-200"
-        aria-label="Toggle color theme"
-      >
-        {darkMode ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
-      </button>
+      <div className="glass-navbar fixed top-4 right-4 flex items-center gap-0.5 rounded-xl p-1">
+        {(
+          [
+            { id: 'light', label: 'Light', icon: Sun },
+            { id: 'dark', label: 'Dark', icon: Moon },
+            { id: 'auto', label: 'Auto (System)', icon: Monitor },
+          ] as const
+        ).map((opt) => {
+          const OptIcon = opt.icon
+          const active = themeMode === opt.id
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => onChangeTheme(opt.id)}
+              title={opt.label}
+              aria-label={opt.label}
+              className={`flex h-7 w-7 items-center justify-center rounded-lg transition-colors ${
+                active
+                  ? 'bg-sky-500/15 text-sky-600 dark:text-sky-300'
+                  : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white'
+              }`}
+            >
+              <OptIcon className="h-3.5 w-3.5" />
+            </button>
+          )
+        })}
+      </div>
 
       <div className="glass-panel-strong w-full max-w-md rounded-3xl p-6 sm:p-8">
         <div className="flex flex-col items-center text-center">

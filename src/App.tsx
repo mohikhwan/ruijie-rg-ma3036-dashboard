@@ -7,6 +7,7 @@ import type {
   IpCamera,
   NavSection,
   TelemetryPoint,
+  ThemeMode,
 } from './types/dashboard'
 import {
   checkAuthStatus,
@@ -81,13 +82,22 @@ export const App: React.FC = () => {
   const [editCameraRequest, setEditCameraRequest] = useState<IpCamera | null>(null)
   const [openAddCameraRequest, setOpenAddCameraRequest] = useState(false)
 
-  const [darkMode, setDarkMode] = useState<boolean>(() => {
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
     try {
-      return localStorage.getItem(THEME_STORAGE_KEY) === 'dark'
+      const saved = localStorage.getItem(THEME_STORAGE_KEY)
+      if (saved === 'light' || saved === 'dark' || saved === 'auto') return saved
+      return 'auto'
     } catch {
-      return false
+      return 'auto'
     }
   })
+
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return false
+    return window.matchMedia('(prefers-color-scheme: dark)').matches
+  })
+
+  const darkMode = themeMode === 'auto' ? systemPrefersDark : themeMode === 'dark'
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
@@ -119,15 +129,23 @@ export const App: React.FC = () => {
   const cameraMutationVersionRef = useRef(0)
 
   useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return
+    const mq = window.matchMedia('(prefers-color-scheme: dark)')
+    const onChange = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches)
+    setSystemPrefersDark(mq.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+
+  useEffect(() => {
     const root = document.documentElement
-    if (darkMode) {
-      root.classList.add('dark')
-      localStorage.setItem(THEME_STORAGE_KEY, 'dark')
-    } else {
-      root.classList.remove('dark')
-      localStorage.setItem(THEME_STORAGE_KEY, 'light')
+    root.classList.toggle('dark', darkMode)
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, themeMode)
+    } catch {
+      // Ignore storage errors
     }
-  }, [darkMode])
+  }, [darkMode, themeMode])
 
   const showToast = useCallback((message: string) => {
     setToast(message)
@@ -459,8 +477,8 @@ export const App: React.FC = () => {
     return (
       <LoginView
         onLogin={handleLogin}
-        darkMode={darkMode}
-        onToggleDark={() => setDarkMode((d) => !d)}
+        themeMode={themeMode}
+        onChangeTheme={setThemeMode}
         routerHost={routerHost}
       />
     )
@@ -490,7 +508,7 @@ export const App: React.FC = () => {
 
       <main
         className={`min-h-screen px-3 pt-3 pb-10 transition-[padding] duration-200 ease-out sm:px-5 lg:pr-6 lg:pt-4 ${
-          sidebarCollapsed ? 'lg:pl-[108px]' : 'lg:pl-[288px]'
+          sidebarCollapsed ? 'lg:pl-[104px]' : 'lg:pl-[288px]'
         }`}
       >
         <div className="mx-auto max-w-[1440px]">
@@ -498,8 +516,9 @@ export const App: React.FC = () => {
             section={section}
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
-            darkMode={darkMode}
-            onToggleDark={() => setDarkMode((d) => !d)}
+            themeMode={themeMode}
+            resolvedDark={darkMode}
+            onChangeTheme={setThemeMode}
             onRefresh={() => void pollNow(true)}
             isRefreshing={isRefreshing}
             source={snapshot.source}

@@ -1,4 +1,5 @@
 export type NavSection = 'overview' | 'servers' | 'cameras' | 'network' | 'system' | 'settings'
+export type ThemeMode = 'light' | 'dark' | 'auto'
 
 export interface IspInfo {
   publicIp: string
