@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 280" width="1200" height="280" role="img" aria-label="Ruijie RG-MA3036 OpenWrt Dashboard">
+  <defs>
+    <linearGradient id="bg-dark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#070d19"/>
+      <stop offset="50%" stop-color="#0b1220"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <radialGradient id="glow-teal-d" cx="18%" cy="22%" r="48%">
+      <stop offset="0%" stop-color="#00dca5" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#00dca5" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow-blue-d" cx="85%" cy="75%" r="50%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.2"/>
+      <stop offset="100%" stop-color="#6366f1" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ruijie-grad-d" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00dca5"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="app-icon-grad-d" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0ea5e9"/>
+      <stop offset="100%" stop-color="#6366f1"/>
+    </linearGradient>
+    <linearGradient id="spark-fill-d" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.02"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1200" height="280" rx="24" fill="url(#bg-dark)"/>
+  <rect width="1200" height="280" rx="24" fill="url(#glow-teal-d)"/>
+  <rect width="1200" height="280" rx="24" fill="url(#glow-blue-d)"/>
+  <rect x="1" y="1" width="1198" height="278" rx="23" fill="none" stroke="#334155" stroke-opacity="0.7" stroke-width="1.5"/>
+
+  <!-- Subtle grid dots -->
+  <g fill="#94a3b8" fill-opacity="0.16">
+    <circle cx="48" cy="40" r="1.5"/><circle cx="72" cy="40" r="1.5"/><circle cx="96" cy="40" r="1.5"/>
+    <circle cx="48" cy="64" r="1.5"/><circle cx="72" cy="64" r="1.5"/>
+    <circle cx="1152" cy="240" r="1.5"/><circle cx="1128" cy="240" r="1.5"/><circle cx="1104" cy="240" r="1.5"/>
+  </g>
+
+  <!-- Brand Bar: Ruijie Wordmark + OpenWrt Badge -->
+  <g transform="translate(56, 44)">
+    <!-- Ruijie Brand Pill -->
+    <rect x="0" y="0" width="174" height="44" rx="14" fill="#1e293b" fill-opacity="0.72" stroke="#334155" stroke-width="1.2"/>
+    <g transform="translate(14, 9)">
+      <rect width="26" height="26" rx="8" fill="url(#ruijie-grad-d)"/>
+      <path d="M7 18V8h6.2c2.3 0 3.8 1.2 3.8 3.2 0 1.4-.8 2.4-2.1 2.8l2.5 4h-2.9l-2.1-3.6H9.6V18H7zm2.6-5.6h3.2c1 0 1.6-.4 1.6-1.2s-.6-1.2-1.6-1.2H9.6v2.4z" fill="#07131d"/>
+      <circle cx="20.5" cy="7.5" r="2.2" fill="#00dca5"/>
+    </g>
+    <text x="50" y="29" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif" font-size="22" font-weight="800" letter-spacing="-0.5" fill="#f8fafc">Ruijie</text>
+    <text x="116" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif" font-size="11" font-weight="700" fill="#00dca5" letter-spacing="0.4">RG-MA</text>
+
+    <!-- Connector X -->
+    <text x="190" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16" font-weight="600" fill="#64748b">×</text>
+
+    <!-- OpenWrt Dashboard Pill -->
+    <g transform="translate(212, 0)">
+      <rect x="0" y="0" width="160" height="44" rx="14" fill="#1e293b" fill-opacity="0.72" stroke="#334155" stroke-width="1.2"/>
+      <g transform="translate(12, 9)">
+        <rect width="26" height="26" rx="8" fill="url(#app-icon-grad-d)"/>
+        <rect x="5" y="14" width="16" height="7" rx="2" fill="#ffffff" fill-opacity="0.95"/>
+        <circle cx="8.5" cy="17.5" r="1.2" fill="#10b981"/>
+        <circle cx="12" cy="17.5" r="1.2" fill="#0ea5e9"/>
+        <path d="M9 14V9.5M17 14V9.5" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/>
+      </g>
+      <text x="46" y="27" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="15" font-weight="700" fill="#f8fafc">OpenWrt</text>
+      <text x="118" y="27" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700" fill="#38bdf8">LuCI</text>
+    </g>
+  </g>
+
+  <!-- Main Heading & Description -->
+  <g transform="translate(56, 134)">
+    <text x="0" y="0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif" font-size="38" font-weight="800" letter-spacing="-1.1" fill="#f8fafc">
+      Ruijie RG-MA3036 Dashboard
+    </text>
+    <text x="0" y="34" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif" font-size="16" font-weight="500" fill="#94a3b8">
+      Crisp Light &amp; Dark Glass UI · Native Lua + uhttpd + ubus · Qualcomm IPQ5018 (OpenWrt 15.05.1)
+    </text>
+  </g>
+
+  <!-- Feature Pills -->
+  <g transform="translate(56, 200)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="12" font-weight="600">
+    <rect x="0" y="0" width="158" height="32" rx="10" fill="#0c4a6e" fill-opacity="0.45" stroke="#0284c7" stroke-opacity="0.5"/>
+    <circle cx="15" cy="16" r="4" fill="#38bdf8"/>
+    <text x="27" y="20" fill="#bae6fd">Zero Node on Router</text>
+
+    <rect x="170" y="0" width="138" height="32" rx="10" fill="#064e3b" fill-opacity="0.45" stroke="#10b981" stroke-opacity="0.5"/>
+    <circle cx="185" cy="16" r="4" fill="#34d399"/>
+    <text x="197" y="20" fill="#a7f3d0">~760 KB Overlay</text>
+
+    <rect x="320" y="0" width="162" height="32" rx="10" fill="#312e81" fill-opacity="0.45" stroke="#6366f1" stroke-opacity="0.5"/>
+    <circle cx="335" cy="16" r="4" fill="#818cf8"/>
+    <text x="347" y="20" fill="#c7d2fe">24/7 ISP &amp; Telegram</text>
+
+    <rect x="494" y="0" width="114" height="32" rx="10" fill="#78350f" fill-opacity="0.45" stroke="#f59e0b" stroke-opacity="0.5"/>
+    <circle cx="509" cy="16" r="4" fill="#fbbf24"/>
+    <text x="521" y="20" fill="#fde68a">PWA Mobile</text>
+  </g>
+
+  <!-- Right Glassmorphic Telemetry Preview Card -->
+  <g transform="translate(836, 40)">
+    <rect width="312" height="200" rx="22" fill="#1e293b" fill-opacity="0.6" stroke="#334155" stroke-width="1.2"/>
+    <!-- Top Status Row -->
+    <circle cx="26" cy="28" r="5" fill="#34d399"/>
+    <text x="39" y="32" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#f8fafc">IPQ5018 Live Telemetry</text>
+    <rect x="234" y="16" width="58" height="22" rx="8" fill="#064e3b" fill-opacity="0.7"/>
+    <text x="245" y="31" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" fill="#34d399">ONLINE</text>
+
+    <!-- Mini Metrics Grid -->
+    <g transform="translate(20, 52)">
+      <rect width="84" height="54" rx="12" fill="#0f172a" fill-opacity="0.8" stroke="#334155"/>
+      <text x="10" y="20" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="10" font-weight="600" fill="#94a3b8">CPU LOAD</text>
+      <text x="10" y="42" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="800" fill="#38bdf8">18%</text>
+
+      <rect x="94" width="84" height="54" rx="12" fill="#0f172a" fill-opacity="0.8" stroke="#334155"/>
+      <text x="104" y="20" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="10" font-weight="600" fill="#94a3b8">4-ZONE SOC</text>
+      <text x="104" y="42" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="800" fill="#fbbf24">63°C</text>
+
+      <rect x="188" width="84" height="54" rx="12" fill="#0f172a" fill-opacity="0.8" stroke="#334155"/>
+      <text x="198" y="20" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="10" font-weight="600" fill="#94a3b8">ISP PING</text>
+      <text x="198" y="42" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" font-weight="800" fill="#34d399">14ms</text>
+    </g>
+
+    <!-- Mini WAN Sparkline -->
+    <g transform="translate(20, 120)">
+      <rect width="272" height="62" rx="12" fill="#0f172a" fill-opacity="0.8" stroke="#334155"/>
+      <text x="12" y="18" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="10" font-weight="600" fill="#94a3b8">WAN THROUGHPUT</text>
+      <text x="196" y="18" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" fill="#38bdf8">↓ 79.4 Mbps</text>
+      <path d="M12 52 L44 46 L76 48 L108 38 L140 42 L172 32 L204 36 L236 26 L260 30 L260 56 L12 56 Z" fill="url(#spark-fill-d)"/>
+      <path d="M12 52 L44 46 L76 48 L108 38 L140 42 L172 32 L204 36 L236 26 L260 30" fill="none" stroke="#38bdf8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+</svg>
