@@ -26,7 +26,7 @@ interface TopBarProps {
 const SECTION_META: Record<NavSection, { title: string; subtitle: string }> = {
   overview: {
     title: 'Router & Homelab Overview',
-    subtitle: 'Ruijie MA-3036 (IPQ5018) · ArmLogin Mini Server Fleet',
+    subtitle: 'Ruijie RG-MA3036 (IPQ5018) · ArmLogin Mini Server Fleet',
   },
   servers: {
     title: 'Mini Servers (ArmLogin)',
