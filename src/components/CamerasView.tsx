@@ -389,6 +389,19 @@ export const CamerasView: React.FC<CamerasViewProps> = ({
               onMoveDown={filtered.length > 1 ? () => cameraSort.moveItem(cam.id, 1) : undefined}
             />
           ))}
+          {cameraSort.orderedItems.length > 0 && cameraSort.orderedItems.length % 2 === 1 && (
+            <button
+              type="button"
+              onClick={openAddModal}
+              className="hidden min-h-[196px] flex-col items-center justify-center gap-2 rounded-3xl border border-dashed border-slate-300/60 bg-white/25 p-6 text-slate-400 transition-all hover:border-sky-400/45 hover:bg-white/45 hover:text-sky-600 dark:border-white/[0.08] dark:bg-white/[0.015] dark:text-slate-500 dark:hover:border-sky-400/35 dark:hover:bg-white/[0.04] dark:hover:text-sky-400 lg:flex"
+            >
+              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-slate-900/[0.03] dark:bg-white/[0.04]">
+                <Plus className="h-5 w-5" />
+              </span>
+              <span className="text-xs font-medium">Add IP Camera</span>
+              <span className="text-[11px] opacity-75">Monitor another RTSP / CCTV feed</span>
+            </button>
+          )}
         </div>
       ) : (
         <section className="glass-panel overflow-x-auto rounded-3xl p-5">
