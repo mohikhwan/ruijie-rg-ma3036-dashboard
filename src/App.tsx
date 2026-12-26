@@ -49,6 +49,9 @@ const NetworkView = lazy(() =>
 const SystemView = lazy(() =>
   import('./components/SystemView').then((m) => ({ default: m.SystemView }))
 )
+const NotificationsView = lazy(() =>
+  import('./components/NotificationsView').then((m) => ({ default: m.NotificationsView }))
+)
 const SettingsView = lazy(() =>
   import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
 )
@@ -78,6 +81,7 @@ export const App: React.FC = () => {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [selectedServer, setSelectedServer] = useState<ArmMiniServer | null>(null)
   const [editServerRequest, setEditServerRequest] = useState<ArmMiniServer | null>(null)
+  const [openAddServerRequest, setOpenAddServerRequest] = useState(false)
   const [selectedCamera, setSelectedCamera] = useState<IpCamera | null>(null)
   const [editCameraRequest, setEditCameraRequest] = useState<IpCamera | null>(null)
   const [openAddCameraRequest, setOpenAddCameraRequest] = useState(false)
@@ -553,7 +557,10 @@ export const App: React.FC = () => {
               onReleaseRam={handleReleaseRam}
               releasingRam={releasingRam}
               onOpenNetworkPage={() => setSection('network')}
-              onOpenServersPage={() => setSection('servers')}
+              onOpenServersPage={(openAdd) => {
+                if (openAdd) setOpenAddServerRequest(true)
+                setSection('servers')
+              }}
               onInspectServer={(srv) => {
                 setSelectedServer(srv)
                 setSection('servers')
@@ -593,6 +600,8 @@ export const App: React.FC = () => {
                 clients={snapshot.clients}
                 selectedServer={selectedServer}
                 initialEditServer={editServerRequest}
+                openAddOnMount={openAddServerRequest}
+                onClearOpenAdd={() => setOpenAddServerRequest(false)}
                 onClearInitialEdit={() => setEditServerRequest(null)}
                 onSelectServer={setSelectedServer}
                 onSaveServer={handleSaveServer}
@@ -639,15 +648,17 @@ export const App: React.FC = () => {
                 searchQuery={searchQuery}
                 onReconnectWan={handleReconnectWan}
                 onRebootRouter={handleRebootRouter}
+                onExportBackup={handleExportBackup}
+                onImportBackup={handleImportBackup}
               />
             )}
+
+            {section === 'notifications' && <NotificationsView settings={settings} />}
 
             {section === 'settings' && (
               <SettingsView
                 settings={settings}
                 onUpdateSettings={handleUpdateSettings}
-                onExportBackup={handleExportBackup}
-                onImportBackup={handleImportBackup}
                 source={snapshot.source}
                 liveError={liveError}
               />
