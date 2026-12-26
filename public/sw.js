@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rg-ma3036-dashboard-v1'
+const CACHE_NAME = 'rg-ma3063-dashboard-v1'
 
 self.addEventListener('install', (event) => {
   self.skipWaiting()

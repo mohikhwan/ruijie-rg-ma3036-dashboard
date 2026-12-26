@@ -1,6 +1,6 @@
 # Contributing & Pull Request Standard
 
-Thank you for your interest in contributing to **Ruijie RG-MA3036 OpenWrt Dashboard**!
+Thank you for your interest in contributing to **Ruijie RG-MA3063 OpenWrt Dashboard**!
 
 ## Pull Request & Review Workflow
 

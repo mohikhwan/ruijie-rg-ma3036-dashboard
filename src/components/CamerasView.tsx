@@ -734,7 +734,7 @@ export const CamerasView: React.FC<CamerasViewProps> = ({
                   {form.id ? 'Edit IP Camera' : 'Add IP Camera'}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Saved persistently to Ruijie RG-MA3036 (/etc/dashboard/cameras.json)
+                  Saved persistently to Ruijie RG-MA3063 (/etc/dashboard/cameras.json)
                 </p>
               </div>
               <button

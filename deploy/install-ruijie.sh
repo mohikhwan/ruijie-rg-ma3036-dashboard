@@ -7,7 +7,7 @@ SCP_OPTS="-O -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-echo "1/4 Building Ruijie RG-MA3036 Dashboard production bundle..."
+echo "1/4 Building Ruijie RG-MA3063 Dashboard production bundle..."
 cd "${ROOT_DIR}"
 npm run build
 echo "    Pre-compressing static JS/CSS assets for uhttpd..."
