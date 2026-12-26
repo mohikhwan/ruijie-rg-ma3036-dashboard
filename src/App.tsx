@@ -26,11 +26,13 @@ import {
   rebootRouterDevice,
   reconnectRouterWan,
   releaseRouterRam,
+  saveClientDeviceMeta,
   saveSettings,
   trustAllClientDevices,
   trustClientDevice,
   untrustClientDevice,
 } from './services/api'
+import type { SaveDeviceMetaPayload } from './services/api'
 import { generateFallbackSnapshot } from './services/mockData'
 import { LoginView } from './components/LoginView'
 import { Sidebar } from './components/Sidebar'
@@ -458,6 +460,35 @@ export const App: React.FC = () => {
     }
   }
 
+  const handleSaveDeviceMeta = async (payload: SaveDeviceMetaPayload): Promise<boolean> => {
+    const res = await saveClientDeviceMeta(settingsRef.current, payload)
+    if (!res.ok) {
+      showToast(res.error || 'Failed to save device alias.')
+      return false
+    }
+    const cleanAlias = payload.clear ? undefined : payload.alias?.trim() || undefined
+    const cleanIcon = payload.clear ? undefined : payload.icon || undefined
+    const cleanNotes = payload.clear ? undefined : payload.notes?.trim() || undefined
+    const targetMac = payload.mac.toUpperCase()
+    setSnapshot((prev) => ({
+      ...prev,
+      clients: prev.clients.map((c) =>
+        c.mac.toUpperCase() === targetMac
+          ? { ...c, alias: cleanAlias, icon: cleanIcon, notes: cleanNotes }
+          : c
+      ),
+    }))
+    showToast(
+      cleanAlias
+        ? `Saved device alias "${cleanAlias}".`
+        : payload.clear || (!cleanAlias && !cleanIcon && !cleanNotes)
+          ? `Reset device metadata for ${payload.mac}.`
+          : `Updated device icon & notes for ${payload.mac}.`
+    )
+    void pollNow(false)
+    return true
+  }
+
   const onlineServerCount = snapshot.servers.filter((s) => s.status !== 'offline').length
   const onlineCameraCount = snapshot.cameras.filter((c) => c.status === 'online').length
 
@@ -629,6 +660,7 @@ export const App: React.FC = () => {
                 onTrustDevice={handleTrustDevice}
                 onUntrustDevice={handleUntrustDevice}
                 onTrustAllDevices={handleTrustAllDevices}
+                onSaveDeviceMeta={handleSaveDeviceMeta}
               />
             )}
 

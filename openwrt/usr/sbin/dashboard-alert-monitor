@@ -10,6 +10,7 @@ local ALERTS_FILE = "/etc/dashboard/alerts.json"
 local SERVERS_FILE = "/etc/dashboard/servers.json"
 local CAMERAS_FILE = "/etc/dashboard/cameras.json"
 local KNOWN_DEVICES_FILE = "/etc/dashboard/known-devices.json"
+local DEVICE_META_FILE = "/etc/dashboard/device-meta.json"
 local WAN_EVENTS_FILE = "/etc/dashboard/wan-events.json"
 local WAN_STATE_FILE = "/tmp/dashboard-wan-state.json"
 local ISP_HEALTH_CACHE = "/tmp/dashboard-isp-health.json"
@@ -439,11 +440,16 @@ if cfg.notifyNewDevice ~= false then
 		os.execute("mkdir -p /etc/dashboard")
 		write_file(KNOWN_DEVICES_FILE, cjson.encode(known))
 	else
+		local device_meta = read_json(DEVICE_META_FILE)
 		for fmac, c in pairs(current_clients) do
 			if c.active and not known[fmac] then
+				local display_name = c.hostname
+				if type(device_meta) == "table" and type(device_meta[fmac]) == "table" and type(device_meta[fmac].alias) == "string" and device_meta[fmac].alias ~= "" then
+					display_name = string.format("%s [%s]", device_meta[fmac].alias, c.hostname)
+				end
 				flag_issue(
 					"new_dev_" .. fmac,
-					string.format("New/unknown device joined: %s (%s, MAC %s, %s)", c.hostname, c.ip, fmac, c.conn)
+					string.format("New/unknown device joined: %s (%s, MAC %s, %s)", display_name, c.ip, fmac, c.conn)
 				)
 			end
 		end
