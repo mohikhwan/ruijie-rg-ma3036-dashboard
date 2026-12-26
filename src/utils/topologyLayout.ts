@@ -644,7 +644,7 @@ export function buildTopologyGraph(
   const gatewayNode: TopologyNodeData = {
     id: 'gateway-router',
     kind: 'gateway',
-    title: snapshot.system.hostname || 'RG-MA3036',
+    title: snapshot.system.hostname || 'RG-MA3063',
     subtitle: snapshot.system.routerIp,
     badge: 'Gateway',
     meta: `CPU ${snapshot.system.cpuUsagePercent}% · RAM ${memPct}% · ${snapshot.system.temperatureC}°C`,
