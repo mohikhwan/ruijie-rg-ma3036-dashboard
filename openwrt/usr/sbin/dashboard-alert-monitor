@@ -1,5 +1,5 @@
 #!/usr/bin/lua
--- Ruijie RG-MA3036 Homelab Alert Monitor (Cron & Test Runner)
+-- Ruijie RG-MA3063 Homelab Alert Monitor (Cron & Test Runner)
 -- Checks router WAN/thermal, Mini Server temperature/reachability, and IP Camera status.
 -- Sends alerts via Telegram, ntfy, or Discord webhook with state deduplication.
 
@@ -118,10 +118,10 @@ if not cfg then
 end
 
 if arg[1] == "--test" then
-	local host = trim(read_file("/proc/sys/kernel/hostname") or "Ruijie-RG-MA3036")
+	local host = trim(read_file("/proc/sys/kernel/hostname") or "Ruijie-RG-MA3063")
 	local ok, msg = send_notification(
 		cfg,
-		"[Test] Ruijie RG-MA3036 Dashboard",
+		"[Test] Ruijie RG-MA3063 Dashboard",
 		"Alert webhook is working properly from " .. host .. " at " .. run_cmd('date "+%Y-%m-%d %H:%M:%S"')
 	)
 	print(cjson.encode({ ok = ok, message = msg }))
@@ -149,7 +149,7 @@ local router_temp_max = tonumber(cfg.routerTempThresholdC) or 82
 local raw_t = tonumber(trim(read_file("/sys/class/thermal/thermal_zone0/temp") or "0")) or 0
 local router_temp = raw_t > 1000 and math.floor(raw_t / 1000 + 0.5) or raw_t
 if router_temp >= router_temp_max then
-	flag_issue("router_temp", string.format("Router RG-MA3036 overheat: %dC (>= %dC)", router_temp, router_temp_max))
+	flag_issue("router_temp", string.format("Router RG-MA3063 overheat: %dC (>= %dC)", router_temp, router_temp_max))
 end
 
 -- 2. Check WAN up, log 24/7 WAN events, and run multi-target ISP health probe
@@ -469,5 +469,5 @@ if #new_alerts > 0 or #recovered > 0 then
 	local lines = {}
 	for _, a in ipairs(new_alerts) do lines[#lines + 1] = a end
 	for _, r in ipairs(recovered) do lines[#lines + 1] = r end
-	send_notification(cfg, "Ruijie RG-MA3036 Homelab Monitor", table.concat(lines, "\n"))
+	send_notification(cfg, "Ruijie RG-MA3063 Homelab Monitor", table.concat(lines, "\n"))
 end

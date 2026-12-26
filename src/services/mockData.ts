@@ -101,7 +101,7 @@ export function generateFallbackSnapshot(
     fetchedAt: now.toISOString(),
     isp: {
       publicIp: 'Loading...',
-      provider: 'Connecting to Ruijie RG-MA3036...',
+      provider: 'Connecting to Ruijie RG-MA3063...',
       region: '-',
       country: '-',
       asn: '',
@@ -109,7 +109,7 @@ export function generateFallbackSnapshot(
     },
     system: {
       hostname: 'OpenWrt',
-      model: 'Ruijie RG-MA3036 (IPQ5018)',
+      model: 'Ruijie RG-MA3063 (IPQ5018)',
       targetPlatform: 'ipq/ipq50xx',
       firmwareVersion: 'OpenWrt Chaos Calmer 15.05.1',
       kernelVersion: '4.4.60',

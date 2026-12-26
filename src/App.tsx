@@ -412,7 +412,7 @@ export const App: React.FC = () => {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `ruijie-rg-ma3036-backup-${new Date().toISOString().slice(0, 10)}.json`
+    a.download = `ruijie-rg-ma3063-backup-${new Date().toISOString().slice(0, 10)}.json`
     a.click()
     URL.revokeObjectURL(url)
     showToast('Dashboard backup downloaded.')
