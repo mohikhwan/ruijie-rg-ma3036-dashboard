@@ -6,7 +6,6 @@ import {
   Camera,
   Check,
   ExternalLink,
-  Laptop,
   LogOut,
   Menu,
   Monitor,
@@ -19,6 +18,7 @@ import {
   TerminalSquare,
   X,
 } from 'lucide-react'
+import { getClientDisplayName, resolveClientIcon } from '../utils/deviceIcons'
 import type {
   ArmMiniServer,
   DashboardSnapshot,
@@ -324,6 +324,8 @@ export const TopBar: React.FC<TopBarProps> = ({
       .filter(
         (c) =>
           c.hostname.toLowerCase().includes(trimmedQuery) ||
+          (c.alias ?? '').toLowerCase().includes(trimmedQuery) ||
+          (c.notes ?? '').toLowerCase().includes(trimmedQuery) ||
           c.ip.toLowerCase().includes(trimmedQuery) ||
           c.mac.toLowerCase().includes(trimmedQuery)
       )
@@ -784,7 +786,11 @@ export const TopBar: React.FC<TopBarProps> = ({
                 LAN Clients
               </div>
               <div className="space-y-1">
-                {searchResults.clients.map((c) => (
+                {searchResults.clients.map((c) => {
+                  const ClientIcon = resolveClientIcon(c)
+                  const displayName = getClientDisplayName(c)
+                  const hasAlias = Boolean(c.alias && c.alias.trim() !== '' && c.alias.trim() !== c.hostname)
+                  return (
                   <button
                     key={`${c.ip}-${c.mac}`}
                     type="button"
@@ -795,10 +801,15 @@ export const TopBar: React.FC<TopBarProps> = ({
                     className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors hover:bg-sky-500/10"
                   >
                     <span className="flex min-w-0 items-center gap-2">
-                      <Laptop className="h-3.5 w-3.5 shrink-0 text-sky-500" />
+                      <ClientIcon className="h-3.5 w-3.5 shrink-0 text-sky-500" />
                       <span className="truncate font-medium text-slate-800 dark:text-slate-100">
-                        {c.hostname}
+                        {displayName}
                       </span>
+                      {hasAlias && (
+                        <span className="hidden truncate font-mono-tabular text-[10.5px] text-slate-400 sm:inline">
+                          ({c.hostname})
+                        </span>
+                      )}
                       <span className="font-mono-tabular shrink-0 text-[11px] text-slate-500">
                         {c.ip}
                       </span>
@@ -807,7 +818,8 @@ export const TopBar: React.FC<TopBarProps> = ({
                       {c.mac}
                     </span>
                   </button>
-                ))}
+                  )
+                })}
               </div>
             </div>
           )}

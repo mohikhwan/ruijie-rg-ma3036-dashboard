@@ -3,6 +3,7 @@ import type {
   ArmMiniServer,
   DashboardSettings,
   DashboardSnapshot,
+  DeviceIconKind,
   IpCamera,
 } from '../types/dashboard'
 import {
@@ -545,6 +546,39 @@ export async function trustAllClientDevices(
     return { ok: true, count: data.count }
   } catch {
     return { ok: false }
+  }
+}
+
+export interface SaveDeviceMetaPayload {
+  mac: string
+  alias?: string
+  icon?: DeviceIconKind
+  notes?: string
+  clear?: boolean
+}
+
+export async function saveClientDeviceMeta(
+  settings: DashboardSettings,
+  payload: SaveDeviceMetaPayload
+): Promise<{ ok: boolean; error?: string }> {
+  const base = getApiBase(settings)
+  try {
+    const res = await fetchWithTimeout(
+      `${base}?action=save_device_meta`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      4000
+    )
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }
+    if (!res.ok || data.ok === false) {
+      return { ok: false, error: data.error || `HTTP ${res.status}` }
+    }
+    return { ok: true }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Router unreachable' }
   }
 }
 

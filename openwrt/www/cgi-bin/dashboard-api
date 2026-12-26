@@ -12,6 +12,7 @@ local SERVERS_FILE = "/etc/dashboard/servers.json"
 local CAMERAS_FILE = "/etc/dashboard/cameras.json"
 local ALERTS_FILE = "/etc/dashboard/alerts.json"
 local KNOWN_DEVICES_FILE = "/etc/dashboard/known-devices.json"
+local DEVICE_META_FILE = "/etc/dashboard/device-meta.json"
 local ALERT_MONITOR_BIN = "/usr/sbin/dashboard-alert-monitor"
 local CRONTAB_FILE = "/etc/crontabs/root"
 local ISP_CACHE_FILE = "/tmp/dashboard-isp.json"
@@ -656,6 +657,31 @@ local function format_mac_colon(raw_mac)
 	return string.upper(raw_mac or "")
 end
 
+local ALLOWED_DEVICE_ICONS = {
+	laptop = true,
+	smartphone = true,
+	tablet = true,
+	server = true,
+	camera = true,
+	tv = true,
+	router = true,
+	ap = true,
+	switch = true,
+	nas = true,
+	printer = true,
+	gaming = true,
+	iot = true,
+}
+
+local function sanitize_meta_text(raw, max_len)
+	if type(raw) ~= "string" then return "" end
+	local clean = trim((raw:gsub("[%c]+", " ")))
+	if #clean > max_len then
+		clean = trim(clean:sub(1, max_len))
+	end
+	return clean
+end
+
 local function load_known_devices(clients_for_seed)
 	local known = read_json(KNOWN_DEVICES_FILE)
 	if type(known) == "table" then
@@ -776,8 +802,23 @@ local function read_clients()
 		clients[#clients + 1] = by_mac[key]
 	end
 	local known = load_known_devices(clients)
+	local device_meta = read_json(DEVICE_META_FILE)
 	for _, c in ipairs(clients) do
 		c.trusted = (known[c.mac] ~= nil)
+		if type(device_meta) == "table" then
+			local m = device_meta[c.mac]
+			if type(m) == "table" then
+				if type(m.alias) == "string" and m.alias ~= "" then
+					c.alias = m.alias
+				end
+				if type(m.icon) == "string" and ALLOWED_DEVICE_ICONS[m.icon] then
+					c.icon = m.icon
+				end
+				if type(m.notes) == "string" and m.notes ~= "" then
+					c.notes = m.notes
+				end
+			end
+		end
 	end
 	table.sort(clients, function(a, b)
 		if a.trusted ~= b.trusted then return not a.trusted end
@@ -1180,6 +1221,7 @@ if action == "export_backup" then
 	local cameras = read_json(CAMERAS_FILE) or {}
 	local alerts = read_json(ALERTS_FILE)
 	local known_devices = read_json(KNOWN_DEVICES_FILE)
+	local device_meta = read_json(DEVICE_META_FILE)
 	send_json({
 		version = 1,
 		router = "Ruijie RG-MA3036",
@@ -1188,6 +1230,7 @@ if action == "export_backup" then
 		cameras = cameras,
 		alerts = alerts,
 		knownDevices = known_devices,
+		deviceMeta = device_meta,
 	})
 	os.exit(0)
 end
@@ -1218,9 +1261,57 @@ if action == "import_backup" then
 		write_file(KNOWN_DEVICES_FILE, cjson.encode(parsed.knownDevices))
 		restored[#restored + 1] = "knownDevices"
 	end
+	if type(parsed.deviceMeta) == "table" then
+		write_file(DEVICE_META_FILE, cjson.encode(parsed.deviceMeta))
+		restored[#restored + 1] = "deviceMeta"
+	end
 	os.remove(PROBE_CACHE_FILE)
 	os.execute("sync")
 	send_json({ ok = true, restored = restored })
+	os.exit(0)
+end
+
+if action == "save_device_meta" then
+	local len = tonumber(os.getenv("CONTENT_LENGTH") or "0") or 0
+	local body = len > 0 and (io.stdin:read(len) or "") or ""
+	local ok, payload = pcall(cjson.decode, body)
+	if not ok or type(payload) ~= "table" or type(payload.mac) ~= "string" then
+		send_json({ ok = false, error = "Valid MAC address required" }, "400 Bad Request")
+		os.exit(0)
+	end
+	local mac = format_mac_colon(payload.mac)
+	if not mac:match("^%x%x:%x%x:%x%x:%x%x:%x%x:%x%x$") then
+		send_json({ ok = false, error = "Invalid MAC address format" }, "400 Bad Request")
+		os.exit(0)
+	end
+
+	local alias = sanitize_meta_text(payload.alias, 48)
+	local notes = sanitize_meta_text(payload.notes, 80)
+	local icon = nil
+	if type(payload.icon) == "string" and ALLOWED_DEVICE_ICONS[payload.icon] then
+		icon = payload.icon
+	end
+
+	local device_meta = read_json(DEVICE_META_FILE)
+	if type(device_meta) ~= "table" then
+		device_meta = {}
+	end
+
+	if payload.clear == true or (alias == "" and icon == nil and notes == "") then
+		device_meta[mac] = nil
+	else
+		device_meta[mac] = {
+			alias = alias ~= "" and alias or nil,
+			icon = icon,
+			notes = notes ~= "" and notes or nil,
+			updatedAt = run_cmd("date -u +%Y-%m-%dT%H:%M:%SZ"),
+		}
+	end
+
+	os.execute("mkdir -p /etc/dashboard")
+	write_file(DEVICE_META_FILE, cjson.encode(device_meta))
+	os.execute("sync")
+	send_json({ ok = true, mac = mac, meta = device_meta[mac] })
 	os.exit(0)
 end
 
