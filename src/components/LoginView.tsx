@@ -73,7 +73,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
             <Router className="h-7 w-7" />
           </div>
           <h1 className="mt-4 text-xl font-semibold tracking-tight text-slate-900 dark:text-white">
-            Ruijie RG-MA3036
+            Ruijie RG-MA3063
           </h1>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             OpenWrt Dashboard · <span className="font-mono-tabular">{routerHost}</span>

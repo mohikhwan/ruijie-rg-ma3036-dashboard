@@ -11,7 +11,7 @@ $RootDir = Split-Path -Parent $ScriptDir
 $SshOpts = @("-o", "HostKeyAlgorithms=+ssh-rsa", "-o", "PubkeyAcceptedAlgorithms=+ssh-rsa")
 $ScpOpts = @("-O", "-o", "HostKeyAlgorithms=+ssh-rsa", "-o", "PubkeyAcceptedAlgorithms=+ssh-rsa")
 
-Write-Host "1/4 Building Ruijie RG-MA3036 Dashboard production bundle..." -ForegroundColor Cyan
+Write-Host "1/4 Building Ruijie RG-MA3063 Dashboard production bundle..." -ForegroundColor Cyan
 Push-Location $RootDir
 try {
     npm run build

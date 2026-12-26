@@ -2,7 +2,7 @@
 """
 Mini Server Telemetry Agent (Zero External Dependencies)
 Runs on Linux / Armbian / Debian / Ubuntu / OpenWrt mini servers & SBCs.
-Exposes GET /metrics JSON on port 9109 for Ruijie RG-MA3036 OpenWrt Dashboard.
+Exposes GET /metrics JSON on port 9109 for Ruijie RG-MA3063 OpenWrt Dashboard.
 """
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

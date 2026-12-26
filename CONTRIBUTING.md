@@ -1,4 +1,19 @@
-# Contributing & Commit Message Standard
+# Contributing & Pull Request Standard
+
+Thank you for your interest in contributing to **Ruijie RG-MA3063 OpenWrt Dashboard**!
+
+## Pull Request & Review Workflow
+
+Direct pushes to `main` are protected. All external contributions must go through a Pull Request:
+
+1. **Fork** this repository and create a branch from `main` (e.g., `feat/topology-view` or `fix/mobile-layout`).
+2. Enable the local commit-msg hook (see below) and follow the **Conventional Commits** standard.
+3. Verify your changes locally with `npm run build` (and test on OpenWrt if modifying `openwrt/` Lua CGI or shell scripts).
+4. Open a **Pull Request** targeting `main` using the PR template.
+5. Wait for the automated **CI (`Typecheck & Build`)** check to pass and for maintainer review & approval (`@mohikhwan`).
+6. Approved PRs are merged via **Squash Merge** with a clean Conventional Commit title.
+
+## Commit Message Standard
 
 This repository follows the **[Conventional Commits v1.0.0](https://www.conventionalcommits.org/)** specification.
 

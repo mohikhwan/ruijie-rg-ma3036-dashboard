@@ -1182,7 +1182,7 @@ if action == "export_backup" then
 	local known_devices = read_json(KNOWN_DEVICES_FILE)
 	send_json({
 		version = 1,
-		router = "Ruijie RG-MA3036",
+		router = "Ruijie RG-MA3063",
 		exportedAt = run_cmd("date -u +%Y-%m-%dT%H:%M:%SZ"),
 		servers = servers,
 		cameras = cameras,
@@ -1530,9 +1530,9 @@ end
 
 local cpu_cores = read_cpu_cores()
 
-local model_name = sys_board.model or "Ruijie RG-MA3036"
+local model_name = sys_board.model or "Ruijie RG-MA3063"
 if model_name:find("IPQ5018") and read_file("/etc/config/rg_firewall") then
-	model_name = "Ruijie RG-MA3036 (IPQ5018)"
+	model_name = "Ruijie RG-MA3063 (IPQ5018)"
 end
 
 local release = sys_board.release or {}
