@@ -61,6 +61,7 @@ interface OverviewViewProps {
   onReleaseRam: () => Promise<void>
   releasingRam: boolean
   onOpenNetworkPage: () => void
+  onOpenTopologyPage: () => void
   onOpenServersPage: () => void
   onInspectServer: (server: ArmMiniServer) => void
   onEditServer: (server: ArmMiniServer) => void
@@ -115,6 +116,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onReleaseRam,
   releasingRam,
   onOpenNetworkPage,
+  onOpenTopologyPage,
   onOpenServersPage,
   onInspectServer,
   onEditServer,
@@ -434,6 +436,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-200">
                   Interface Details
                 </h3>
+                <button
+                  type="button"
+                  onClick={onOpenTopologyPage}
+                  className="inline-flex items-center gap-0.5 rounded-lg bg-slate-900/[0.04] px-2 py-0.5 text-[10.5px] font-semibold text-sky-600 transition-colors hover:bg-sky-500/12 dark:bg-white/[0.06] dark:text-sky-400"
+                >
+                  Topology
+                  <ArrowRight className="h-2.5 w-2.5" />
+                </button>
               </div>
 
               <div className="flex items-center gap-2.5 text-[10.5px] font-medium text-slate-500 dark:text-slate-400">

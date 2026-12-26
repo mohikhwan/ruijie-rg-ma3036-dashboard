@@ -25,8 +25,14 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return
 
   const url = new URL(req.url)
-  // Never cache live router CGI API or LuCI endpoints
-  if (url.pathname.includes('/cgi-bin/') || url.pathname.includes('/ubus')) {
+  // Never intercept live router CGI API, LuCI, or local Vite dev endpoints
+  if (
+    url.pathname.includes('/cgi-bin/') ||
+    url.pathname.includes('/ubus') ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/@') ||
+    url.pathname.startsWith('/node_modules/')
+  ) {
     return
   }
 
@@ -57,6 +63,6 @@ self.addEventListener('fetch', (event) => {
         }
         return res
       })
-      .catch(() => caches.match(req))
+      .catch(() => caches.match(req).then((cached) => cached || Response.error()))
   )
 })

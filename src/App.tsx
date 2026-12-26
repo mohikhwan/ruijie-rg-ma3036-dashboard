@@ -40,6 +40,9 @@ import { OverviewView } from './components/OverviewView'
 const MiniServersView = lazy(() =>
   import('./components/MiniServersView').then((m) => ({ default: m.MiniServersView }))
 )
+const TopologyView = lazy(() =>
+  import('./components/TopologyView').then((m) => ({ default: m.TopologyView }))
+)
 const CamerasView = lazy(() =>
   import('./components/CamerasView').then((m) => ({ default: m.CamerasView }))
 )
@@ -553,6 +556,7 @@ export const App: React.FC = () => {
               onReleaseRam={handleReleaseRam}
               releasingRam={releasingRam}
               onOpenNetworkPage={() => setSection('network')}
+              onOpenTopologyPage={() => setSection('topology')}
               onOpenServersPage={() => setSection('servers')}
               onInspectServer={(srv) => {
                 setSelectedServer(srv)
@@ -587,6 +591,26 @@ export const App: React.FC = () => {
               </div>
             }
           >
+            {section === 'topology' && (
+              <TopologyView
+                snapshot={snapshot}
+                hidePublicIp={settings.hidePublicIp}
+                routerUrl={settings.routerUrl}
+                searchQuery={searchQuery}
+                onSelectSection={setSection}
+                onInspectServer={(srv) => {
+                  setSelectedServer(srv)
+                  setSection('servers')
+                }}
+                onInspectCamera={(cam) => {
+                  setSelectedCamera(cam)
+                  setSection('cameras')
+                }}
+                onTrustDevice={handleTrustDevice}
+                onUntrustDevice={handleUntrustDevice}
+              />
+            )}
+
             {section === 'servers' && (
               <MiniServersView
                 servers={snapshot.servers}
